@@ -50,15 +50,16 @@ const FLOW_CELLS = 96;
  * (marked `data-copy`), so it adapts to any viewport width and height. A copy
  * block marked `data-place="above"` always gets the 3D above it.
  */
-export function regionFor(section: HTMLElement, vw: number, vh: number, header = HEADER): StageRegion {
+export function regionFor(section: HTMLElement, vw: number, vh: number, header = HEADER, stopY?: number): StageRegion {
   const m = Math.max(16, Math.min(vw, vh) * 0.04);
   const full = { x0: m, y0: header + m, x1: vw - m, y1: vh - m };
   const copy = section.querySelector<HTMLElement>('[data-copy]');
   if (!copy) return full;
   const s = section.getBoundingClientRect();
   const r = copy.getBoundingClientRect();
-  // Shift from the section's current position to its centred (stop) position.
-  const shift = (vh - s.height) / 2 - s.top;
+  // Shift from the section's current position to where it sits at its stop
+  // (centred in the viewport unless the stop's scroll position is given).
+  const shift = stopY === undefined ? (vh - s.height) / 2 - s.top : window.scrollY - stopY;
   // Side-by-side from 1024px (matches the page's lg breakpoint); stacked below.
   if (copy.dataset.place !== 'above' && vw >= 1024 && r.width < vw * 0.75) {
     const gap = Math.max(32, vw * 0.03);
@@ -586,12 +587,15 @@ export function startCloud({ canvas, root, layer, textures, logoSrc, buildIndex 
   };
   const measure = () => {
     const header = document.querySelector<HTMLElement>('[data-header]')?.offsetHeight ?? HEADER;
-    regions = sections.map((el) => regionFor(el, window.innerWidth, window.innerHeight, header));
-    stops = sections.map((el) => {
+    // Each section rests centred in the viewport; the first rests at the top of
+    // the page, so what loads is the aligned state even when it is taller than
+    // the screen (as the hero is on phones).
+    stops = sections.map((el, i) => {
+      if (i === 0) return 0;
       const r = el.getBoundingClientRect();
-      const top = r.top + window.scrollY;
-      return top + r.height / 2 - window.innerHeight / 2;
+      return Math.max(0, r.top + window.scrollY + r.height / 2 - window.innerHeight / 2);
     });
+    regions = sections.map((el, i) => regionFor(el, window.innerWidth, window.innerHeight, header, stops[i]));
     update();
   };
   let pointerSeen = false;

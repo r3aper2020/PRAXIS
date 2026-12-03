@@ -37,7 +37,7 @@ const ld = { '@context': 'https://schema.org', '@type': 'WebSite', name: site.na
     <!-- 0 · Hero (cloud right) -->
     <section data-stage class="relative flex min-h-[100svh] items-center pt-16">
       <MobileWash />
-      <div class="wrap relative w-full pt-[42svh] lg:pt-0">
+      <div class="wrap relative w-full pt-[46svh] lg:pt-0">
         <div data-copy class="max-w-2xl lg:max-w-[34rem] xl:max-w-2xl">
           <p class="label mb-6 short:mb-4" data-reveal>Rapid prototyping as a service</p>
           <h1 class="text-[2.7rem] leading-[1] sm:text-6xl xl:text-[5.25rem] short:text-5xl" data-reveal style="--reveal-delay:80ms">
@@ -74,22 +74,22 @@ const ld = { '@context': 'https://schema.org', '@type': 'WebSite', name: site.na
     <!-- 1 · Explore (constellation left) · 2 · Experience (screen right) -->
     {
       stops.map((s) => (
-        <section data-stage class="relative flex min-h-[100svh] items-end pb-16 lg:items-center lg:pb-0">
+        <section data-stage class="relative flex min-h-[112svh] items-end pb-14 lg:min-h-[100svh] lg:items-center lg:pb-0">
           <MobileWash />
           <div class="wrap relative w-full">
             <div data-copy class:list={['max-w-xl', s.align === 'right' && 'lg:ml-auto']}>
               <p class="font-mono text-[11px] uppercase tracking-[0.2em] text-muted" data-reveal>
                 <span class="text-accent">{s.n}</span> · {s.label}
               </p>
-              <h2 class="mt-5 text-4xl leading-[1.05] sm:text-5xl lg:text-6xl" data-reveal style="--reveal-delay:80ms">
+              <h2 class="mt-4 text-[2rem] leading-[1.05] sm:mt-5 sm:text-5xl lg:text-6xl" data-reveal style="--reveal-delay:80ms">
                 {s.title}
               </h2>
-              <p class="mt-6 text-base leading-relaxed text-muted md:text-lg" data-reveal style="--reveal-delay:160ms">
+              <p class="mt-4 text-[0.95rem] leading-relaxed text-muted sm:mt-6 sm:text-base md:text-lg" data-reveal style="--reveal-delay:160ms">
                 {s.text}
               </p>
-              <ul class="mt-9 border-t border-white/10" data-reveal style="--reveal-delay:240ms">
+              <ul class="mt-6 border-t border-white/10 sm:mt-9" data-reveal style="--reveal-delay:240ms">
                 {s.bullets.map((b) => (
-                  <li class="flex items-center gap-3 border-b border-white/10 py-3.5 text-sm text-white/85">
+                  <li class="flex items-center gap-3 border-b border-white/10 py-2.5 text-sm text-white/85 sm:py-3.5">
                     <span class="h-1 w-1 rounded-full bg-accent" aria-hidden="true" />
                     {b}
                   </li>
@@ -102,17 +102,17 @@ const ld = { '@context': 'https://schema.org', '@type': 'WebSite', name: site.na
     }
 
     <!-- 3 · Evolve (screen centred above) -->
-    <section data-stage class="relative flex min-h-[100svh] items-end pb-16 md:pb-20 short:pb-8">
+    <section data-stage class="relative flex min-h-[112svh] items-end pb-14 md:pb-20 lg:min-h-[100svh] short:pb-8">
       <MobileWash />
       <div data-copy data-place="above" class="wrap relative w-full text-center">
         <p class="font-mono text-[11px] uppercase tracking-[0.2em] text-muted" data-reveal><span class="text-accent">03</span> · Evolve</p>
-        <h2 class="mx-auto mt-5 max-w-3xl text-4xl leading-[1.05] sm:text-5xl lg:text-6xl short:mt-3 short:text-4xl" data-reveal style="--reveal-delay:80ms">
+        <h2 class="mx-auto mt-4 max-w-3xl text-[2rem] leading-[1.05] sm:mt-5 sm:text-5xl lg:text-6xl short:mt-3 short:text-4xl" data-reveal style="--reveal-delay:80ms">
           Innovation doesn't have to stop.
         </h2>
-        <p class="mx-auto mt-6 max-w-2xl text-base leading-relaxed text-muted md:text-lg short:mt-3 short:text-base" data-reveal style="--reveal-delay:160ms">
+        <p class="mx-auto mt-4 max-w-2xl text-[0.95rem] leading-relaxed text-muted sm:mt-6 sm:text-base md:text-lg short:mt-3 short:text-base" data-reveal style="--reveal-delay:160ms">
           Validate an idea, refine an existing concept or explore something entirely new. Our flexible engagements give your organization the freedom to innovate at its own pace.
         </p>
-        <ul class="mx-auto mt-7 flex max-w-3xl flex-col items-center gap-2 text-sm text-white/85 sm:flex-row sm:justify-center sm:gap-0 short:mt-4" data-reveal style="--reveal-delay:240ms">
+        <ul class="mx-auto mt-5 flex max-w-3xl flex-wrap items-center justify-center gap-x-5 gap-y-1.5 text-sm text-white/85 sm:mt-7 sm:gap-0 short:mt-4" data-reveal style="--reveal-delay:240ms">
           {
             ['Concept validation', 'Continuous innovation', 'Ongoing strategic partnerships'].map((p, i) => (
               <li class="flex items-center gap-3 sm:px-5">
@@ -122,12 +122,12 @@ const ld = { '@context': 'https://schema.org', '@type': 'WebSite', name: site.na
             ))
           }
         </ul>
-        <nav aria-label="Explore further" class="mt-9 flex flex-col justify-center gap-3 sm:flex-row short:mt-5" data-reveal style="--reveal-delay:320ms">
+        <nav aria-label="Explore further" class="mt-7 flex flex-col justify-center gap-3 sm:mt-9 sm:flex-row short:mt-5" data-reveal style="--reveal-delay:320ms">
           <a href="/showcase" class="btn btn-primary">Explore the showcase</a>
           <a href="/services" class="btn btn-ghost bg-ink/40">Our services</a>
-          <a href="/pricing" class="btn btn-ghost">View pricing</a>
+          <a href="/pricing" class="btn btn-ghost hidden sm:inline-flex">View pricing</a>
         </nav>
-        <p class="mt-8 font-mono text-[10px] tracking-[0.12em] text-muted-2 short:mt-4" data-reveal>*Delivery target for qualifying Prototype Sprints, after sign-off.</p>
+        <p class="mt-6 font-mono text-[10px] tracking-[0.12em] text-muted-2 sm:mt-8 short:mt-4" data-reveal>*Delivery target for qualifying Prototype Sprints, after sign-off.</p>
       </div>
     </section>
   </div>
