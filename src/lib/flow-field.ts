@@ -25,9 +25,9 @@ const RADIUS = 0.085;
 /** How much of the pointer's speed the water near it takes on. */
 const DRAG = 0.5;
 /** Flow dies off over roughly this many seconds. */
-const VISCOUS = 1.4;
+const VISCOUS = 0.9;
 /** Carried particles drift home over roughly this many seconds. */
-const RESTORE = 1.1;
+const RESTORE = 0.55;
 /** Largest displacement, as a fraction of the viewport width. */
 const MAX_SHIFT = 0.14;
 
