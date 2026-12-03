@@ -8,10 +8,12 @@ export const site = {
   secondLine: 'Innovation without the wait.',
   description:
     'Praxis RPT turns business ideas into working, interactive software prototypes in days rather than months. Rapid prototyping as a service, starting at $995.',
+  /** Proof points under the home hero. Keep consistent with plans.ts and the terms page. */
   facts: [
-    { label: 'Starting at', value: '$995' },
-    { label: 'Prototype delivery', value: '3–5 business days*' },
-    { label: 'Engagements', value: 'One-time or ongoing' },
+    { label: 'Prototype Sprints', value: 'From $995' },
+    { label: 'Typical delivery', value: '3–5 business days' },
+    { label: 'Built by', value: 'Experienced engineers' },
+    { label: 'Source code', value: 'Yours, once paid for' },
   ],
 };
 

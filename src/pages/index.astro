@@ -5,129 +5,182 @@ import MobileWash from '../components/MobileWash.astro';
 import { site } from '../data/site';
 
 /**
- * Home: four full-height stops. A particle cloud (fixed behind the page)
- * floats opposite the copy and changes form at each stop.
+ * Home: four stops, each paired with a form of the particle scene fixed
+ * behind the page (see lib/cloud-scene.ts).
+ *   0 Hero            the Praxis mark
+ *   1 The problem     a constellation of ideas
+ *   2 How we build    points streaming into a working screen
+ *   3 Outcomes        the screen cycling through real prototypes
+ * From `lg` the copy sits beside the 3D. Below that the 3D takes the top of
+ * the screen and the copy starts under it, so every section pads its copy
+ * down by `--stack-gap` (the scene anchors its stops to the same line).
  */
-const stops = [
-  {
-    n: '01',
-    label: 'Explore',
-    title: 'Ideas without barriers.',
-    text: 'From a simple conversation to a complex business challenge, we help you explore what is possible without requiring detailed specifications, significant budgets or dedicated development resources.',
-    bullets: ['New product concepts', 'Internal business solutions', 'Untapped opportunities'],
-    align: 'right',
-  },
-  {
-    n: '02',
-    label: 'Experience',
-    title: 'Working software, not just slides.',
-    text: 'We transform abstract ideas into tangible, interactive experiences that you can explore, demonstrate and share with stakeholders.',
-    bullets: ['Functional software prototypes', 'Interactive user experiences', 'Realistic business scenarios'],
-    align: 'left',
-  },
+
+const comparison = [
+  ['Commit development resources upfront', 'Start with a focused, approved scope'],
+  ['Wait weeks or months to see the solution', 'Use working software within days'],
+  ['Find usability and workflow problems mid-build', 'Gather feedback before production starts'],
+  ['Invest heavily before testing assumptions', 'Decide on investment with confidence'],
+];
+
+const differentiators = [
+  'Engineers own the architecture and every technical decision',
+  'Proprietary in-house AI tooling accelerates the build',
+  'Working software you can click through, not static designs or AI-generated mockups',
+];
+
+const outcomes = [
+  'Validate a new product idea before funding it',
+  'Explore improvements to internal operations',
+  'Show leadership a working concept, not a slide',
+  'Test a workflow before engineering commits to it',
+  'Try an emerging technology on your own use case',
+  'Keep a steady pipeline of ideas being tested',
 ];
 
 const ld = { '@context': 'https://schema.org', '@type': 'WebSite', name: site.name, url: site.url, description: site.description };
+
+const sectionClass = 'relative pt-[var(--stack-gap)] pb-20 lg:flex lg:min-h-[100svh] lg:items-center lg:py-0';
+const labelClass = 'font-mono text-[11px] uppercase tracking-[0.2em] text-muted';
+const h2Class = 'mt-4 text-[2rem] leading-[1.05] sm:mt-5 sm:text-5xl lg:text-[2.75rem] xl:text-5xl short:mt-3 short:text-4xl';
+const leadClass = 'mt-5 text-[0.95rem] leading-relaxed text-muted sm:text-base md:text-lg short:mt-3 short:text-base';
 ---
 
-<Base title={`Praxis RPT — ${site.tagline.replace(/\.$/, "")}`} rawTitle description={site.description} jsonLd={ld}>
-  <div class="relative" data-cloud-root>
+<Base title={`Praxis RPT — ${site.tagline.replace(/\.$/, '')}`} rawTitle description={site.description} jsonLd={ld}>
+  <div class="relative [--stack-gap:52svh] lg:[--stack-gap:0px]" data-cloud-root>
     <HomeScene />
 
-    <!-- 0 · Hero (cloud right) -->
-    <section data-stage class="relative flex min-h-[100svh] items-center pt-16">
+    <!-- 0 · Hero (mark on the right) -->
+    <section data-stage class="relative pt-[var(--stack-gap)] pb-20 lg:flex lg:min-h-[100svh] lg:items-center lg:pt-[4.5rem] lg:pb-0">
       <MobileWash />
-      <div class="wrap relative w-full pt-[46svh] lg:pt-0">
+      <div class="wrap relative w-full">
         <div data-copy class="max-w-2xl lg:max-w-[34rem] xl:max-w-2xl">
           <p class="label mb-6 short:mb-4" data-reveal>Rapid prototyping as a service</p>
           <h1 class="text-[2.7rem] leading-[1] sm:text-6xl xl:text-[5.25rem] short:text-5xl" data-reveal style="--reveal-delay:80ms">
             {site.tagline}
           </h1>
-          <p class="mt-7 max-w-lg text-base leading-relaxed text-white/85 md:text-lg short:mt-4" data-reveal style="--reveal-delay:160ms">
-            {site.name} transforms business ideas into working, interactive software prototypes in days, not months.
+          <p class="mt-7 max-w-xl text-base leading-relaxed text-white/85 md:text-lg short:mt-4" data-reveal style="--reveal-delay:160ms">
+            See your software idea working before you commit months of development and a significant budget to it. Our engineers turn concepts
+            into functional, interactive prototypes in as little as 3–5 business days after you approve the scope.
           </p>
-          <p class="mt-4 max-w-lg text-base leading-relaxed text-muted short:mt-2 short:text-sm" data-reveal style="--reveal-delay:200ms">
-            Explore new possibilities, validate concepts and accelerate innovation without the traditional barriers of software development.
-          </p>
-          <div class="mt-9 flex flex-col gap-3 sm:flex-row short:mt-5" data-reveal style="--reveal-delay:260ms">
-            <a href="/contact" class="btn btn-primary w-full sm:w-auto">Book a discovery call</a>
-            <a href="/showcase" class="btn btn-ghost w-full sm:w-auto">Explore the showcase</a>
+          <div class="mt-8 flex flex-col gap-3 sm:flex-row short:mt-5" data-reveal style="--reveal-delay:240ms">
+            <a href="/contact" class="btn btn-primary w-full sm:w-auto">Tell us your idea</a>
+            <a href="/showcase" class="btn btn-ghost w-full sm:w-auto">Explore our work</a>
           </div>
-          <dl class="mt-12 flex flex-wrap gap-x-10 gap-y-4 font-mono text-[11px] uppercase tracking-[0.14em] text-muted short:mt-6" data-reveal style="--reveal-delay:340ms">
+          <dl
+            class="mt-10 grid grid-cols-2 gap-x-8 gap-y-5 border-t border-white/10 pt-6 font-mono text-[11px] uppercase tracking-[0.14em] text-muted sm:grid-cols-4 lg:grid-cols-2 xl:grid-cols-4 short:mt-6 short:pt-4"
+            data-reveal
+            style="--reveal-delay:320ms"
+          >
             {
               site.facts.map((f) => (
                 <div>
                   <dt>{f.label}</dt>
-                  <dd class="mt-1.5 font-display text-lg font-medium normal-case tracking-normal text-white">{f.value}</dd>
+                  <dd class="mt-1.5 font-display text-base font-medium normal-case tracking-normal text-white sm:text-lg">{f.value}</dd>
                 </div>
               ))
             }
           </dl>
         </div>
       </div>
-      <p class="absolute bottom-8 left-1/2 hidden -translate-x-1/2 items-center gap-3 font-mono text-[10px] uppercase tracking-[0.2em] text-muted-2 lg:flex" aria-hidden="true">
+      <p class="absolute bottom-8 left-1/2 hidden -translate-x-1/2 items-center gap-3 font-mono text-[10px] uppercase tracking-[0.2em] text-muted-2 lg:flex short:hidden" aria-hidden="true">
         <span class="inline-block h-8 w-px animate-pulse bg-gradient-to-b from-transparent to-accent"></span>
         Scroll
       </p>
     </section>
 
-    <!-- 1 · Explore (constellation left) · 2 · Experience (screen right) -->
-    {
-      stops.map((s) => (
-        <section data-stage class="relative flex min-h-[112svh] items-end pb-14 lg:min-h-[100svh] lg:items-center lg:pb-0">
-          <MobileWash />
-          <div class="wrap relative w-full">
-            <div data-copy class:list={['max-w-xl', s.align === 'right' && 'lg:ml-auto']}>
-              <p class="font-mono text-[11px] uppercase tracking-[0.2em] text-muted" data-reveal>
-                <span class="text-accent">{s.n}</span> · {s.label}
-              </p>
-              <h2 class="mt-4 text-[2rem] leading-[1.05] sm:mt-5 sm:text-5xl lg:text-6xl" data-reveal style="--reveal-delay:80ms">
-                {s.title}
-              </h2>
-              <p class="mt-4 text-[0.95rem] leading-relaxed text-muted sm:mt-6 sm:text-base md:text-lg" data-reveal style="--reveal-delay:160ms">
-                {s.text}
-              </p>
-              <ul class="mt-6 border-t border-white/10 sm:mt-9" data-reveal style="--reveal-delay:240ms">
-                {s.bullets.map((b) => (
-                  <li class="flex items-center gap-3 border-b border-white/10 py-2.5 text-sm text-white/85 sm:py-3.5">
-                    <span class="h-1 w-1 rounded-full bg-accent" aria-hidden="true" />
-                    {b}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </div>
-        </section>
-      ))
-    }
-
-    <!-- 3 · Evolve (screen centred above) -->
-    <section data-stage class="relative flex min-h-[128svh] items-end pb-14 md:pb-20 lg:min-h-[100svh] short:pb-8">
+    <!-- 1 · The problem (constellation on the left) -->
+    <section data-stage class={sectionClass}>
       <MobileWash />
-      <div data-copy data-place="above" class="wrap relative w-full text-center">
-        <p class="font-mono text-[11px] uppercase tracking-[0.2em] text-muted" data-reveal><span class="text-accent">03</span> · Evolve</p>
-        <h2 class="mx-auto mt-4 max-w-3xl text-[2rem] leading-[1.05] sm:mt-5 sm:text-5xl lg:text-6xl short:mt-3 short:text-4xl" data-reveal style="--reveal-delay:80ms">
-          Innovation doesn't have to stop.
-        </h2>
-        <p class="mx-auto mt-4 max-w-2xl text-[0.95rem] leading-relaxed text-muted sm:mt-6 sm:text-base md:text-lg short:mt-3 short:text-base" data-reveal style="--reveal-delay:160ms">
-          Validate an idea, refine an existing concept or explore something entirely new. Our flexible engagements give your organization the freedom to innovate at its own pace.
-        </p>
-        <ul class="mx-auto mt-5 flex max-w-3xl flex-wrap items-center justify-center gap-x-5 gap-y-1.5 text-sm text-white/85 sm:mt-7 sm:gap-0 short:mt-4" data-reveal style="--reveal-delay:240ms">
-          {
-            ['Concept validation', 'Continuous innovation', 'Ongoing strategic partnerships'].map((p, i) => (
-              <li class="flex items-center gap-3 sm:px-5">
-                {i > 0 && <span class="hidden h-1 w-1 rounded-full bg-accent sm:-ml-5 sm:mr-2 sm:inline-block" aria-hidden="true" />}
-                {p}
-              </li>
-            ))
-          }
-        </ul>
-        <nav aria-label="Explore further" class="mt-7 flex flex-col justify-center gap-3 sm:mt-9 sm:flex-row short:mt-5" data-reveal style="--reveal-delay:320ms">
-          <a href="/showcase" class="btn btn-primary">Explore the showcase</a>
-          <a href="/services" class="btn btn-ghost bg-ink/40">Our services</a>
-          <a href="/pricing" class="btn btn-ghost hidden sm:inline-flex">View pricing</a>
-        </nav>
-        <p class="mt-6 font-mono text-[10px] tracking-[0.12em] text-muted-2 sm:mt-8 short:mt-4" data-reveal>*Delivery target for qualifying Prototype Sprints, after sign-off.</p>
+      <div class="wrap relative w-full">
+        <div data-copy class="max-w-xl lg:ml-auto xl:max-w-[38rem]">
+          <p class={labelClass} data-reveal><span class="text-accent">01</span> · Why Praxis</p>
+          <h2 class={h2Class} data-reveal style="--reveal-delay:80ms">
+            <span class="block text-white/55">The expensive part isn't having an idea.</span>
+            <span class="block">It's building the wrong one.</span>
+          </h2>
+          <p class={leadClass} data-reveal style="--reveal-delay:160ms">
+            Organizations routinely commit budgets, engineering teams and months of development before anyone has used what they are paying for. A
+            prototype puts working software in front of your stakeholders first, so problems surface and decisions are made before production
+            development begins. When you do build, your team starts from something proven rather than assumed.
+          </p>
+          <table class="mt-7 w-full table-fixed border-collapse text-left text-[0.8125rem] leading-snug sm:text-sm short:mt-4" data-reveal style="--reveal-delay:240ms">
+            <caption class="sr-only">Building first compared with prototyping first</caption>
+            <thead>
+              <tr class="border-b border-white/10">
+                <th scope="col" class="pb-2.5 pr-4 font-mono text-[10px] font-normal uppercase tracking-[0.16em] text-muted-2">Build first</th>
+                <th scope="col" class="pb-2.5 pl-4 font-mono text-[10px] font-normal uppercase tracking-[0.16em] text-accent">Prototype first</th>
+              </tr>
+            </thead>
+            <tbody>
+              {
+                comparison.map(([before, after]) => (
+                  <tr class="border-b border-white/10">
+                    <td class="py-2.5 pr-4 align-top text-muted-2 short:py-2">{before}</td>
+                    <td class="border-l border-white/10 py-2.5 pl-4 align-top text-white/90 short:py-2">{after}</td>
+                  </tr>
+                ))
+              }
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2 · How we build (screen forming on the right) -->
+    <section data-stage class={sectionClass}>
+      <MobileWash />
+      <div class="wrap relative w-full">
+        <div data-copy class="max-w-xl">
+          <p class={labelClass} data-reveal><span class="text-accent">02</span> · How we build</p>
+          <h2 class={h2Class} data-reveal style="--reveal-delay:80ms">Accelerated by AI. Engineered by humans.</h2>
+          <p class={leadClass} data-reveal style="--reveal-delay:160ms">
+            Every prototype is built by experienced software engineers. Our in-house AI tooling takes on the repetitive work so they can move in
+            days, while the people accountable for the result make the technical decisions and review what ships.
+          </p>
+          <ul class="mt-7 border-t border-white/10 short:mt-4" data-reveal style="--reveal-delay:240ms">
+            {
+              differentiators.map((d) => (
+                <li class="flex items-start gap-3 border-b border-white/10 py-3 text-sm text-white/85 short:py-2">
+                  <span class="mt-2 h-1 w-1 flex-none rounded-full bg-accent" aria-hidden="true" />
+                  {d}
+                </li>
+              ))
+            }
+          </ul>
+          <a href="/methodology" class="link mt-6 inline-flex items-center gap-2 text-sm short:mt-4" data-reveal style="--reveal-delay:300ms">
+            How we work: our methodology <span aria-hidden="true">→</span>
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3 · Outcomes (screen cycling through prototypes on the left) -->
+    <section data-stage class={sectionClass}>
+      <MobileWash />
+      <div class="wrap relative w-full">
+        <div data-copy class="max-w-xl lg:ml-auto xl:max-w-[38rem]">
+          <p class={labelClass} data-reveal><span class="text-accent">03</span> · What it's for</p>
+          <h2 class={h2Class} data-reveal style="--reveal-delay:80ms">One idea to test, or a steady pipeline of them.</h2>
+          <p class={leadClass} data-reveal style="--reveal-delay:160ms">
+            Run a single Prototype Sprint to settle one decision, or keep a monthly partnership so new ideas are tested as they come up, not when the
+            next budget cycle allows.
+          </p>
+          <ul class="mt-7 grid border-t border-white/10 sm:grid-cols-2 sm:gap-x-8 short:mt-4" data-reveal style="--reveal-delay:240ms">
+            {
+              outcomes.map((o) => (
+                <li class="flex items-start gap-3 border-b border-white/10 py-3 text-sm text-white/85 short:py-2">
+                  <span class="mt-2 h-1 w-1 flex-none rounded-full bg-accent" aria-hidden="true" />
+                  {o}
+                </li>
+              ))
+            }
+          </ul>
+          <div class="mt-8 flex flex-col gap-3 sm:flex-row short:mt-5" data-reveal style="--reveal-delay:300ms">
+            <a href="/contact" class="btn btn-primary w-full sm:w-auto">Tell us your idea</a>
+            <a href="/services" class="btn btn-ghost w-full sm:w-auto">Sprints and partnerships</a>
+          </div>
+        </div>
       </div>
     </section>
   </div>

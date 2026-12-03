@@ -602,13 +602,17 @@ export function startCloud({ canvas, root, layer, textures, logoSrc, buildIndex 
   };
   const measure = () => {
     const header = document.querySelector<HTMLElement>('[data-header]')?.offsetHeight ?? HEADER;
-    // Each section rests centred in the viewport; the first rests at the top of
-    // the page, so what loads is the aligned state even when it is taller than
-    // the screen (as the hero is on phones).
+    // Side by side (from 1024px, as in regionFor) each section rests centred in
+    // the viewport. Stacked, each rests with its top at the top of the screen:
+    // the page pads every section's copy down by the same amount, so the form
+    // fills the space above the copy however long the copy is. The first stop
+    // is always the top of the page, so what loads is the aligned state.
+    const stacked = window.innerWidth < 1024;
     stops = sections.map((el, i) => {
       if (i === 0) return 0;
       const r = el.getBoundingClientRect();
-      return Math.max(0, r.top + window.scrollY + r.height / 2 - window.innerHeight / 2);
+      const top = r.top + window.scrollY;
+      return Math.max(0, stacked ? top : top + r.height / 2 - window.innerHeight / 2);
     });
     regions = sections.map((el, i) => regionFor(el, window.innerWidth, window.innerHeight, header, stops[i]));
     update();
