@@ -30,7 +30,7 @@ const stops = [
 const ld = { '@context': 'https://schema.org', '@type': 'WebSite', name: site.name, url: site.url, description: site.description };
 ---
 
-<Base title="Praxis RPT — Experience your idea before you invest in it" rawTitle description={site.description} jsonLd={ld}>
+<Base title={`Praxis RPT — ${site.tagline.replace(/\.$/, "")}`} rawTitle description={site.description} jsonLd={ld}>
   <div class="relative" data-cloud-root>
     <HomeScene />
 
@@ -41,7 +41,7 @@ const ld = { '@context': 'https://schema.org', '@type': 'WebSite', name: site.na
         <div data-copy class="max-w-2xl lg:max-w-[34rem] xl:max-w-2xl">
           <p class="label mb-6 short:mb-4" data-reveal>Rapid prototyping as a service</p>
           <h1 class="text-[2.7rem] leading-[1] sm:text-6xl xl:text-[5.25rem] short:text-5xl" data-reveal style="--reveal-delay:80ms">
-            Experience your idea before you invest in it.
+            {site.tagline}
           </h1>
           <p class="mt-7 max-w-lg text-base leading-relaxed text-white/85 md:text-lg short:mt-4" data-reveal style="--reveal-delay:160ms">
             {site.name} transforms business ideas into working, interactive software prototypes in days, not months.

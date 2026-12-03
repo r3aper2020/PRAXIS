@@ -4,7 +4,7 @@ export const site = {
   legalName: 'Praxis RPT',
   url: 'https://praxis-rpt.com',
   email: 'contact@praxis-rpt.com',
-  tagline: 'Experience your idea before you invest in it.',
+  tagline: 'Try your idea before you build it.',
   secondLine: 'Innovation without the wait.',
   description:
     'Praxis RPT turns business ideas into working, interactive software prototypes in days rather than months. Rapid prototyping as a service, starting at $995.',
