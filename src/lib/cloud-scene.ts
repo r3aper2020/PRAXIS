@@ -128,8 +128,7 @@ const vertex = /* glsl */ `
   uniform float uIntro;
   uniform float uFade;
   uniform float uLogo;
-  uniform vec4 uTrail[${BRUSH_TRAIL}];
-  uniform float uTrailT[${BRUSH_TRAIL}];
+  uniform vec4 uTrail[${BRUSH_TRAIL}]; // x, y, stroke angle, birth time (< 0: unused)
   uniform sampler2D uTexA;
   uniform sampler2D uTexB;
   attribute vec3 aCloud;
@@ -169,15 +168,16 @@ const vertex = /* glsl */ `
     float settle = 1.5 + 1.3 * fract(aRand * 7.3);
     for (int i = 0; i < ${BRUSH_TRAIL}; i++) {
       vec4 s = uTrail[i];
-      float age = t - uTrailT[i];
-      float live = step(0.0, uTrailT[i]) * step(age, settle);
+      float age = t - s.w;
+      float live = step(0.0, s.w) * step(age, settle);
       vec2 d = lp.xy - s.xy;
-      float near = exp(-dot(d, d) / 0.07);
-      float back = 1.0 - clamp(age / settle, 0.0, 1.0);
-      back *= back;
-      vec2 side = vec2(-s.w, s.z);
-      float part = sign(dot(d, side) + 1e-4);
-      sweep += (s.zw * 0.9 + side * part * 0.45) * near * back * live;
+      float near = exp(-dot(d, d) / 0.1);
+      // Eases in as the stroke arrives, holds, then settles back on an S-curve.
+      float back = smoothstep(0.0, 0.25, age) * (1.0 - smoothstep(0.0, settle, age));
+      vec2 dir = vec2(cos(s.z), sin(s.z));
+      vec2 side = vec2(-dir.y, dir.x);
+      float part = clamp(dot(d, side) / 0.14, -1.0, 1.0);
+      sweep += (dir * 0.9 + side * part * 0.45) * near * back * live;
     }
     float swept = length(sweep);
     sweep *= min(1.0, 0.75 / max(swept, 1e-4));
@@ -665,8 +665,7 @@ export function startCloud({ canvas, root, layer, textures, logoSrc, buildIndex 
         uIntro: { value: 0 },
         uFade: { value: 0 },
         uLogo: { value: 0 },
-        uTrail: { value: Array.from({ length: BRUSH_TRAIL }, () => new THREE.Vector4()) },
-        uTrailT: { value: new Float32Array(BRUSH_TRAIL).fill(-1) },
+        uTrail: { value: Array.from({ length: BRUSH_TRAIL }, () => new THREE.Vector4(0, 0, 0, -1)) },
         uTexA: { value: maps[buildIndex] ?? maps[0] },
         uTexB: { value: maps[buildIndex] ?? maps[0] },
       },
@@ -740,6 +739,7 @@ export function startCloud({ canvas, root, layer, textures, logoSrc, buildIndex 
   const ptr = { x: 0, y: 0 };
   // Brush trail: the pointer's path through the logo, in the logo's local space.
   const brushLast = { x: 0, y: 0, valid: false };
+  const brushVel = { x: 0, y: 0 };
   let brushIdx = 0;
   const qA = new THREE.Quaternion();
   const qB = new THREE.Quaternion();
@@ -850,22 +850,29 @@ export function startCloud({ canvas, root, layer, textures, logoSrc, buildIndex 
       const ly = (target.y * vh * worldPerPx * 0.5 - pos.y) / scale;
       if (!brushLast.valid) {
         brushLast.x = lx; brushLast.y = ly; brushLast.valid = true;
+        brushVel.x = 0; brushVel.y = 0;
       } else {
         const dx = lx - brushLast.x;
         const dy = ly - brushLast.y;
         const dist = Math.hypot(dx, dy);
+        // Smoothed stroke velocity, so the stroke direction does not jitter frame to frame.
+        const vk = 1 - Math.exp(-dt * 14);
+        brushVel.x += (dx / dt - brushVel.x) * vk;
+        brushVel.y += (dy / dt - brushVel.y) * vk;
         if (dist >= BRUSH_STEP) {
-          const strength = 0.4 + 0.6 * Math.min(1, dist / dt / 5);
-          const steps = Math.min(8, Math.floor(dist / BRUSH_STEP));
+          const speed = Math.hypot(brushVel.x, brushVel.y);
+          const angle = speed > 1e-3 ? Math.atan2(brushVel.y, brushVel.x) : Math.atan2(dy, dx);
+          // Lay samples exactly BRUSH_STEP apart along the path, carrying any
+          // remainder into the next frame so spacing stays even.
+          const steps = Math.min(12, Math.floor(dist / BRUSH_STEP));
           const trail = u.uTrail.value as THREE.Vector4[];
-          const born = u.uTrailT.value as Float32Array;
           for (let k = 1; k <= steps; k++) {
-            const f = k / steps;
-            trail[brushIdx].set(brushLast.x + dx * f, brushLast.y + dy * f, (dx / dist) * strength, (dy / dist) * strength);
-            born[brushIdx] = t;
+            const f = (k * BRUSH_STEP) / dist;
+            trail[brushIdx].set(brushLast.x + dx * f, brushLast.y + dy * f, angle, t);
             brushIdx = (brushIdx + 1) % BRUSH_TRAIL;
           }
-          brushLast.x = lx; brushLast.y = ly;
+          const used = (steps * BRUSH_STEP) / dist;
+          brushLast.x += dx * used; brushLast.y += dy * used;
         }
       }
     } else {
