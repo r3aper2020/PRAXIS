@@ -15,6 +15,7 @@
  * as particles drifting in the wind rather than sliding between positions.
  */
 import * as THREE from 'three';
+import { FlowField, type Brush } from './flow-field';
 
 export interface StageRegion { x0: number; y0: number; x1: number; y1: number }
 
@@ -40,9 +41,8 @@ const SCREEN_W = 3.5;
 const SCREEN_H = SCREEN_W / SCREEN_ASPECT;
 /** Width of the logo form in local units. */
 const LOGO_W = 3.3;
-/** Pointer path samples the brush remembers (one every BRUSH_STEP local units). */
-const BRUSH_TRAIL = 64;
-const BRUSH_STEP = 0.1;
+/** Cells across the fluid grid the pointer stirs (see flow-field.ts). */
+const FLOW_CELLS = 96;
 
 /**
  * Works out where the 3D can sit for a section: beside its copy when the copy
@@ -70,6 +70,26 @@ export function regionFor(section: HTMLElement, vw: number, vh: number, header =
 }
 
 /* --------------------------------- Shaders ---------------------------------- */
+
+/**
+ * Water: a displacement field in screen space (from FlowField) that every
+ * particle rides. Sampled where the particle would appear on screen, applied
+ * in view space so it works for any form, rotation or scale, with a small
+ * lift toward the viewer. `grain` lets lighter particles travel further.
+ */
+const water = /* glsl */ `
+  uniform sampler2D uFlow;
+  uniform vec2 uFlowScale;
+  vec4 water(vec4 mv, float grain) {
+    vec4 clip = projectionMatrix * mv;
+    vec2 ndc = clip.xy / clip.w;
+    vec2 d = texture2D(uFlow, ndc * 0.5 + 0.5).xy;
+    float depth = -mv.z;
+    mv.xy += d * depth * uFlowScale * grain;
+    mv.z += length(d) * depth * uFlowScale.y * 0.35 * grain;
+    return mv;
+  }
+`;
 
 // 3D simplex noise: Ashima Arts / Stefan Gustavson (MIT).
 const noise = /* glsl */ `
@@ -128,7 +148,6 @@ const vertex = /* glsl */ `
   uniform float uIntro;
   uniform float uFade;
   uniform float uLogo;
-  uniform vec4 uTrail[${BRUSH_TRAIL}]; // x, y, stroke angle, birth time (< 0: unused)
   uniform sampler2D uTexA;
   uniform sampler2D uTexB;
   attribute vec3 aCloud;
@@ -144,6 +163,7 @@ const vertex = /* glsl */ `
   varying vec3 vColor;
   varying float vAlpha;
   ${noise}
+  ${water}
   void main() {
     float t = uTime;
 
@@ -160,29 +180,6 @@ const vertex = /* glsl */ `
     float lg = clamp(uLogo * 1.6 - aRand * 0.6, 0.0, 1.0);
     lg = lg * lg * (3.0 - 2.0 * lg) * aLogo.w;
     vec3 lp = aLogo.xyz + n * 0.01;
-    // Brush: like a finger through sand. Grains near the pointer's recent path
-    // are swept along the direction it moved (and parted a little to either
-    // side), then settle back where they were, each grain at its own pace.
-    vec2 sweep = vec2(0.0);
-    float grain = 0.6 + 0.8 * aRand;
-    float settle = 1.5 + 1.3 * fract(aRand * 7.3);
-    for (int i = 0; i < ${BRUSH_TRAIL}; i++) {
-      vec4 s = uTrail[i];
-      float age = t - s.w;
-      float live = step(0.0, s.w) * step(age, settle);
-      vec2 d = lp.xy - s.xy;
-      float near = exp(-dot(d, d) / 0.1);
-      // Eases in as the stroke arrives, holds, then settles back on an S-curve.
-      float back = smoothstep(0.0, 0.25, age) * (1.0 - smoothstep(0.0, settle, age));
-      vec2 dir = vec2(cos(s.z), sin(s.z));
-      vec2 side = vec2(-dir.y, dir.x);
-      float part = clamp(dot(d, side) / 0.14, -1.0, 1.0);
-      sweep += (dir * 0.9 + side * part * 0.45) * near * back * live;
-    }
-    float swept = length(sweep);
-    sweep *= min(1.0, 0.75 / max(swept, 1e-4));
-    lp.xy += sweep * grain;
-    lp.z += min(swept, 0.75) * 0.2 * grain;
     p = mix(p, lp, lg);
     p.z += sin(lg * 3.14159) * 0.6 * (aRand - 0.35);
 
@@ -205,7 +202,7 @@ const vertex = /* glsl */ `
     // Dissolve toward the viewer as the crisp screenshot takes over.
     p += vec3((aRand - 0.5) * 0.6, (fract(aRand * 9.7) - 0.5) * 0.4, 0.4 + aRand * 1.6) * uFade;
 
-    vec4 mv = modelViewMatrix * vec4(p, 1.0);
+    vec4 mv = water(modelViewMatrix * vec4(p, 1.0), 0.75 + 0.5 * aRand);
     gl_Position = projectionMatrix * mv;
 
     // Brand blues: Deep Signal -> Electric -> Ice, with rare Titanium sparks.
@@ -262,6 +259,7 @@ const ambientVertex = /* glsl */ `
   varying vec3 vColor;
   varying float vAlpha;
   ${noise}
+  ${water}
   void main() {
     float t = uTime;
     float r = position.x * (1.0 + uScatter * (0.6 + aRand));
@@ -269,7 +267,7 @@ const ambientVertex = /* glsl */ `
     vec3 p = vec3(cos(ang) * r * 1.2, position.z, sin(ang) * r * 0.55);
     vec3 q = p * 0.5 + vec3(0.0, t * 0.09, 0.0);
     p += vec3(snoise(q), snoise(q + vec3(31.4, 7.1, 0.0)), snoise(q + vec3(-17.3, 0.0, 13.7))) * 0.45;
-    vec4 mv = modelViewMatrix * vec4(p, 1.0);
+    vec4 mv = water(modelViewMatrix * vec4(p, 1.0), 0.8 + 0.6 * aRand);
     gl_Position = projectionMatrix * mv;
 
     float dist = position.x;
@@ -628,9 +626,35 @@ export function startCloud({ canvas, root, layer, textures, logoSrc, buildIndex 
     camera.updateProjectionMatrix();
   };
   resize();
-  window.addEventListener('resize', resize);
   const narrow = size.width < 768;
   const pr = renderer.getPixelRatio();
+
+  // The water: a coarse fluid grid over the viewport, square cells on screen,
+  // uploaded to the shaders as a half-float displacement texture.
+  const flowScale = new THREE.Vector2();
+  const flowUniform = { value: null as THREE.DataTexture | null };
+  let flow = new FlowField(1, 1);
+  let flowData = new Uint16Array(4);
+  const buildFlow = () => {
+    const aspect = size.width / size.height;
+    const w = aspect >= 1 ? FLOW_CELLS : Math.max(16, Math.round(FLOW_CELLS * aspect));
+    const h = aspect >= 1 ? Math.max(16, Math.round(FLOW_CELLS / aspect)) : FLOW_CELLS;
+    flow = new FlowField(w, h);
+    flowData = new Uint16Array(w * h * 4);
+    flow.write(flowData);
+    // A texture's size is fixed once uploaded, so a resize gets a new one.
+    flowUniform.value?.dispose();
+    const tex = new THREE.DataTexture(flowData, w, h, THREE.RGBAFormat, THREE.HalfFloatType);
+    tex.minFilter = tex.magFilter = THREE.LinearFilter;
+    tex.generateMipmaps = false;
+    tex.needsUpdate = true;
+    flowUniform.value = tex;
+    const tanHalf = Math.tan(THREE.MathUtils.degToRad(FOV / 2));
+    flowScale.set(tanHalf * aspect, tanHalf);
+  };
+  buildFlow();
+  const onResize = () => { resize(); buildFlow(); };
+  window.addEventListener('resize', onResize);
 
   // Only the screenshot the points form is needed up front; the others, shown
   // in the final wipe, are fetched once the scene is running so they never
@@ -665,7 +689,8 @@ export function startCloud({ canvas, root, layer, textures, logoSrc, buildIndex 
         uIntro: { value: 0 },
         uFade: { value: 0 },
         uLogo: { value: 0 },
-        uTrail: { value: Array.from({ length: BRUSH_TRAIL }, () => new THREE.Vector4(0, 0, 0, -1)) },
+        uFlow: flowUniform,
+        uFlowScale: { value: flowScale },
         uTexA: { value: maps[buildIndex] ?? maps[0] },
         uTexB: { value: maps[buildIndex] ?? maps[0] },
       },
@@ -688,6 +713,8 @@ export function startCloud({ canvas, root, layer, textures, logoSrc, buildIndex 
         uPixelRatio: { value: pr },
         uAlpha: { value: 0 },
         uScatter: { value: 0 },
+        uFlow: flowUniform,
+        uFlowScale: { value: flowScale },
       },
     });
     const pts = new THREE.Points(buildAmbientGeometry(narrow ? 4500 : 11000), mat);
@@ -737,10 +764,9 @@ export function startCloud({ canvas, root, layer, textures, logoSrc, buildIndex 
   /* ---- Frame loop (port of useFrame) ---- */
   let s = 0, lastS = 0, spin = 0, intro = 0, logoT = 0;
   const ptr = { x: 0, y: 0 };
-  // Brush trail: the pointer's path through the logo, in the logo's local space.
-  const brushLast = { x: 0, y: 0, valid: false };
-  const brushVel = { x: 0, y: 0 };
-  let brushIdx = 0;
+  // The pointer as a brush in the water: position and smoothed velocity in NDC.
+  const brush: Brush = { x: 0, y: 0, vx: 0, vy: 0, active: false };
+  const brushPrev = { x: 0, y: 0, valid: false };
   const qA = new THREE.Quaternion();
   const qB = new THREE.Quaternion();
   const e = new THREE.Euler();
@@ -843,40 +869,24 @@ export function startCloud({ canvas, root, layer, textures, logoSrc, buildIndex 
     pos.y += Math.sin(t * 0.6) * 0.05 * (1 - screenMix * 0.7);
     const scale = lerp(a[2], b[2], f);
 
-    // Brush: record the pointer's path through the logo (in its local space) as
-    // evenly spaced samples carrying the direction and speed of the stroke.
-    if (pointerSeen && logoMix > 0.02) {
-      const lx = (target.x * vw * worldPerPx * 0.5 - pos.x) / scale;
-      const ly = (target.y * vh * worldPerPx * 0.5 - pos.y) / scale;
-      if (!brushLast.valid) {
-        brushLast.x = lx; brushLast.y = ly; brushLast.valid = true;
-        brushVel.x = 0; brushVel.y = 0;
-      } else {
-        const dx = lx - brushLast.x;
-        const dy = ly - brushLast.y;
-        const dist = Math.hypot(dx, dy);
-        // Smoothed stroke velocity, so the stroke direction does not jitter frame to frame.
-        const vk = 1 - Math.exp(-dt * 14);
-        brushVel.x += (dx / dt - brushVel.x) * vk;
-        brushVel.y += (dy / dt - brushVel.y) * vk;
-        if (dist >= BRUSH_STEP) {
-          const speed = Math.hypot(brushVel.x, brushVel.y);
-          const angle = speed > 1e-3 ? Math.atan2(brushVel.y, brushVel.x) : Math.atan2(dy, dx);
-          // Lay samples exactly BRUSH_STEP apart along the path, carrying any
-          // remainder into the next frame so spacing stays even.
-          const steps = Math.min(12, Math.floor(dist / BRUSH_STEP));
-          const trail = u.uTrail.value as THREE.Vector4[];
-          for (let k = 1; k <= steps; k++) {
-            const f = (k * BRUSH_STEP) / dist;
-            trail[brushIdx].set(brushLast.x + dx * f, brushLast.y + dy * f, angle, t);
-            brushIdx = (brushIdx + 1) % BRUSH_TRAIL;
-          }
-          const used = (steps * BRUSH_STEP) / dist;
-          brushLast.x += dx * used; brushLast.y += dy * used;
-        }
+    // Water: the pointer stirs the fluid with its (smoothed) velocity; the
+    // field is stepped and re-uploaded only while something is still moving.
+    if (pointerSeen) {
+      if (brushPrev.valid) {
+        const vk = 1 - Math.exp(-dt * 18);
+        brush.vx += (Math.max(-4, Math.min(4, (target.x - brushPrev.x) / dt)) - brush.vx) * vk;
+        brush.vy += (Math.max(-4, Math.min(4, (target.y - brushPrev.y) / dt)) - brush.vy) * vk;
       }
+      brushPrev.x = target.x; brushPrev.y = target.y; brushPrev.valid = true;
+      brush.x = target.x; brush.y = target.y;
+      brush.active = Math.hypot(brush.vx, brush.vy) > 0.01;
     } else {
-      brushLast.valid = false;
+      brush.active = false;
+    }
+    if (brush.active || flow.live) {
+      flow.step(dt, brush);
+      flow.write(flowData);
+      if (flowUniform.value) flowUniform.value.needsUpdate = true;
     }
 
     // Orientation: the cloud and constellation turn freely; the screen settles into a
@@ -915,12 +925,13 @@ export function startCloud({ canvas, root, layer, textures, logoSrc, buildIndex 
       io.disconnect();
       window.removeEventListener('scroll', update);
       window.removeEventListener('resize', measure);
-      window.removeEventListener('resize', resize);
+      window.removeEventListener('resize', onResize);
       window.removeEventListener('pointermove', onPointer);
       points.geometry.dispose(); (points.material as THREE.Material).dispose();
       ambient.geometry.dispose(); (ambient.material as THREE.Material).dispose();
       screen.geometry.dispose(); (screen.material as THREE.Material).dispose();
       maps.forEach((m) => m.dispose());
+      flowUniform.value?.dispose();
       renderer.dispose();
     },
   };

@@ -1,6 +1,6 @@
 /**
  * Whether a page should run WebGL: not with reduced motion, Save-Data or no
- * WebGL. Phones are included. `?scene=still` / `?scene=3d` force a choice.
+ * WebGL 2. Phones are included. `?scene=still` / `?scene=3d` force a choice.
  */
 export function canRun3D(): boolean {
   if (typeof window === 'undefined') return false;
@@ -12,8 +12,8 @@ export function canRun3D(): boolean {
     if (nav.connection?.saveData === true) return false;
   }
   try {
-    const c = document.createElement('canvas');
-    return !!(c.getContext('webgl2') || c.getContext('webgl'));
+    // Three.js and the fluid texture need WebGL 2.
+    return !!document.createElement('canvas').getContext('webgl2');
   } catch {
     return false;
   }
