@@ -1,0 +1,35 @@
+---
+import { Picture } from 'astro:assets';
+import type { Project } from '../data/showcase';
+interface Props { project: Project; index?: number }
+const { project, index = 0 } = Astro.props;
+---
+<a
+  href={`/showcase/${project.slug}`}
+  class="card card-hover group flex h-full flex-col overflow-hidden"
+  data-reveal
+  style={`--reveal-delay:${(index % 3) * 80}ms`}
+  data-category={project.category}
+  data-industry={project.industry}
+>
+  <div class="relative aspect-[16/10] overflow-hidden border-b border-line bg-ink-3">
+    <Picture
+      src={project.image}
+      formats={['avif']}
+      fallbackFormat="webp"
+      widths={[480, 800, 1200]}
+      sizes="(min-width: 1024px) 380px, (min-width: 640px) 50vw, 100vw"
+      alt={`${project.name} prototype screens`}
+      class="h-full w-full object-cover object-top transition-transform duration-700 ease-out-expo group-hover:scale-[1.03]"
+      loading="lazy"
+    />
+    <div class="pointer-events-none absolute inset-0 bg-gradient-to-t from-ink/60 to-transparent opacity-0 transition-opacity duration-500 group-hover:opacity-100"></div>
+  </div>
+  <div class="flex flex-1 flex-col p-5">
+    <p class="label-muted">{project.industry}</p>
+    <h3 class="mt-2 text-xl">{project.name}</h3>
+    <p class="mt-1 text-sm font-medium text-accent">{project.tagline}</p>
+    <p class="mt-3 line-clamp-2 text-sm text-muted">{project.summary}</p>
+    <p class="mt-auto pt-5 text-xs text-muted-2">{project.kind}</p>
+  </div>
+</a>

@@ -1,0 +1,16 @@
+---
+import Base from '../layouts/Base.astro';
+---
+<Base title="Page not found" noindex>
+  <section class="glow flex min-h-[100svh] items-center justify-center px-5 py-32 text-center">
+    <div data-reveal>
+      <p class="num text-7xl text-accent sm:text-8xl">404</p>
+      <h1 class="mt-6 text-3xl sm:text-4xl">This page does not exist.</h1>
+      <p class="mt-4 text-muted">The address may be wrong, or the page may have moved.</p>
+      <div class="mt-8 flex flex-wrap justify-center gap-3">
+        <a href="/" class="btn btn-primary">Go home</a>
+        <a href="/contact" class="btn btn-ghost">Contact us</a>
+      </div>
+    </div>
+  </section>
+</Base>

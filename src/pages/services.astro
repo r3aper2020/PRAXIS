@@ -1,0 +1,93 @@
+---
+import Base from '../layouts/Base.astro';
+import PageHero from '../components/PageHero.astro';
+import SectionHead from '../components/SectionHead.astro';
+import PriceCard from '../components/PriceCard.astro';
+import PlanTerms from '../components/PlanTerms.astro';
+import MethodologyStrip from '../components/MethodologyStrip.astro';
+import ClosingCTA from '../components/ClosingCTA.astro';
+import { plans, prototypeKinds } from '../data/plans';
+
+const sprint = plans[0];
+const partnerships = plans.slice(1);
+---
+
+<Base title="Services" description="One fixed-price Prototype Sprint to validate an idea, or a monthly innovation partnership to keep validating them. Every engagement produces a working prototype on synthetic data.">
+  <PageHero
+    label="Services"
+    title="One Sprint to validate an idea. A partnership to keep validating them."
+    lede="Every engagement produces the same thing: a working, interactive prototype on realistic synthetic data that your organisation can click through and decide on. The only question is whether you need one or a steady supply."
+    primary={{ label: 'Book a discovery call', href: '/contact' }}
+    secondary={{ label: 'Compare pricing', href: '/pricing' }}
+  />
+
+  <!-- Prototype Sprint -->
+  <section class="section rule">
+    <div class="wrap grid gap-12 lg:grid-cols-2 lg:gap-16">
+      <div data-reveal>
+        <p class="label">Prototype Sprint</p>
+        <h2 class="mt-3 text-3xl sm:text-4xl">The starting point for almost every client.</h2>
+        <div class="prose-site mt-6">
+          <p>
+            One concept, one focus, one decision. A Sprint takes a single idea and turns it into working software you can try within a week of signing off the requirements. It is the fastest way to find out whether something deserves a budget.
+          </p>
+          <p>
+            We write the requirements with you, you approve them, and only then do we build. If an idea is bigger than a Sprint, we say so and scope it separately rather than squeezing it in.
+          </p>
+        </div>
+        <div class="mt-8 grid gap-4 sm:grid-cols-2">
+          <div class="card p-4">
+            <p class="text-sm font-medium text-white">Complex requests</p>
+            <p class="mt-1 text-sm text-muted">Multi-system or multi-team concepts are scoped and priced individually before anything starts.</p>
+          </div>
+          <div class="card p-4">
+            <p class="text-sm font-medium text-white">Nothing charged before sign-off</p>
+            <p class="mt-1 text-sm text-muted">You approve written requirements first. Payment follows approval, never the other way round.</p>
+          </div>
+        </div>
+      </div>
+      <div data-reveal style="--reveal-delay:120ms">
+        <PriceCard plan={sprint} />
+      </div>
+    </div>
+  </section>
+
+  <!-- Partnerships -->
+  <section id="partnerships" class="section rule scroll-mt-20">
+    <div class="wrap">
+      <SectionHead
+        label="Monthly partnerships"
+        title="Innovation partnerships for organizations with more than one idea."
+        lede="A reserved monthly capacity of engineering hours, a request portal and a regular strategy meeting. Submit ideas as they come; we prototype them in priority order."
+      />
+      <div class="mt-12 grid gap-6 pt-3 lg:grid-cols-3">
+        {partnerships.map((p, i) => <div data-reveal style={`--reveal-delay:${i * 90}ms`}><PriceCard plan={p} /></div>)}
+      </div>
+      <PlanTerms />
+    </div>
+  </section>
+
+  <!-- What we prototype -->
+  <section class="section rule">
+    <div class="wrap">
+      <SectionHead label="What we prototype" title="If it runs in a browser, we can show it working." />
+      <div class="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {
+          prototypeKinds.map((k, i) => (
+            <div class="card p-6" data-reveal style={`--reveal-delay:${(i % 3) * 80}ms`}>
+              <h3 class="text-xl">{k.title}</h3>
+              <ul class="mt-3 grid gap-1.5 text-sm text-muted">
+                {k.examples.map((e) => (
+                  <li>{e}</li>
+                ))}
+              </ul>
+            </div>
+          ))
+        }
+      </div>
+    </div>
+  </section>
+
+  <MethodologyStrip />
+  <ClosingCTA />
+</Base>

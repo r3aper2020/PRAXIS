@@ -1,0 +1,27 @@
+---
+interface Props {
+  title?: string;
+  text?: string;
+  primary?: { label: string; href: string };
+  secondary?: { label: string; href: string };
+}
+const {
+  title = 'See your idea working within a week.',
+  text = 'Book a 30-minute discovery call. We will tell you honestly whether a Sprint fits, what it would show and exactly what it costs. Nothing is charged until you sign off on the requirements.',
+  primary = { label: 'Book a discovery call', href: '/contact' },
+  secondary = { label: 'Explore the showcase', href: '/showcase' },
+} = Astro.props;
+---
+<section class="section relative overflow-hidden">
+  <div class="pointer-events-none absolute inset-0 glow" aria-hidden="true"></div>
+  <div class="wrap relative">
+    <div class="mx-auto max-w-2xl text-center" data-reveal>
+      <h2 class="text-3xl sm:text-4xl lg:text-5xl">{title}</h2>
+      <p class="mt-5 text-lg text-muted">{text}</p>
+      <div class="mt-8 flex flex-wrap justify-center gap-3">
+        <a href={primary.href} class="btn btn-primary">{primary.label}</a>
+        <a href={secondary.href} class="btn btn-ghost">{secondary.label}</a>
+      </div>
+    </div>
+  </div>
+</section>

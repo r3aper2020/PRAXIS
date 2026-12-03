@@ -1,0 +1,37 @@
+---
+interface Props {
+  label: string;
+  title: string;
+  lede?: string;
+  primary?: { label: string; href: string };
+  secondary?: { label: string; href: string };
+  narrow?: boolean;
+}
+const { label, title, lede, primary, secondary, narrow = false } = Astro.props;
+---
+
+<section class="glow relative overflow-hidden pt-36 pb-16 lg:pt-44 lg:pb-20">
+  <div class="wrap">
+    <div class:list={[narrow ? 'max-w-2xl' : 'max-w-3xl']}>
+      <p class="label" data-reveal>{label}</p>
+      <h1 class="mt-4 text-4xl sm:text-5xl lg:text-[3.5rem]" data-reveal style="--reveal-delay:80ms">{title}</h1>
+      {lede && <p class="mt-6 max-w-2xl text-lg text-muted" data-reveal style="--reveal-delay:160ms">{lede}</p>}
+      {
+        (primary || secondary) && (
+          <div class="mt-8 flex flex-wrap gap-3" data-reveal style="--reveal-delay:240ms">
+            {primary && (
+              <a href={primary.href} class="btn btn-primary">
+                {primary.label}
+              </a>
+            )}
+            {secondary && (
+              <a href={secondary.href} class="btn btn-ghost">
+                {secondary.label}
+              </a>
+            )}
+          </div>
+        )
+      }
+    </div>
+  </div>
+</section>

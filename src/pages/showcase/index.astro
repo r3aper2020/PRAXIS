@@ -1,0 +1,72 @@
+---
+import Base from '../../layouts/Base.astro';
+import PageHero from '../../components/PageHero.astro';
+import ShowcaseCard from '../../components/ShowcaseCard.astro';
+import ClosingCTA from '../../components/ClosingCTA.astro';
+import { projects, categories, industries } from '../../data/showcase';
+---
+
+<Base title="Showcase" description="Eight example prototypes, screen by screen: operations, field service, HR, wealth management, computer vision, scenario planning, youth sports and real estate. Concept demonstrations on synthetic data.">
+  <PageHero
+    label="Showcase"
+    title="Prototype concepts, screen by screen."
+    lede="Most of these examples are partnership-sized: several screens, several workflows. A single Prototype Sprint would build one clearly defined part of something like them, enough to answer the question that matters."
+  />
+
+  <section class="section rule pt-10 lg:pt-12">
+    <div class="wrap">
+      <div class="flex flex-col gap-4 border-b border-line pb-6 md:flex-row md:items-center md:justify-between" data-reveal>
+        <p class="num text-sm text-muted">
+          <span data-count>{projects.length}</span> projects · concept demonstrations, synthetic data
+        </p>
+        <div class="flex flex-wrap gap-3">
+          <label class="sr-only" for="filter-category">Category</label>
+          <select id="filter-category" class="input h-10 w-auto min-w-[11rem] text-sm" data-filter="category">
+            <option value="">All categories</option>
+            {categories.map((c) => <option value={c}>{c}</option>)}
+          </select>
+          <label class="sr-only" for="filter-industry">Industry</label>
+          <select id="filter-industry" class="input h-10 w-auto min-w-[11rem] text-sm" data-filter="industry">
+            <option value="">All industries</option>
+            {industries.map((c) => <option value={c}>{c}</option>)}
+          </select>
+        </div>
+      </div>
+
+      <div class="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3" data-grid>
+        {projects.map((p, i) => <ShowcaseCard project={p} index={i} />)}
+      </div>
+      <p class="mt-10 hidden text-center text-muted" data-empty>No examples match those filters yet. <button type="button" class="link" data-reset>Clear filters</button></p>
+    </div>
+  </section>
+
+  <ClosingCTA
+    title="Want one of these for your idea?"
+    text="Tell us the problem and who it is for. We will scope a Sprint that shows the part that matters, on synthetic data, within a week of sign-off."
+    primary={{ label: 'Book a discovery call', href: '/contact' }}
+    secondary={{ label: 'See Sprint pricing', href: '/pricing' }}
+  />
+
+  <script>
+    const selects = Array.from(document.querySelectorAll<HTMLSelectElement>('[data-filter]'));
+    const cards = Array.from(document.querySelectorAll<HTMLElement>('[data-grid] > a'));
+    const count = document.querySelector<HTMLElement>('[data-count]');
+    const empty = document.querySelector<HTMLElement>('[data-empty]');
+    const reset = document.querySelector<HTMLButtonElement>('[data-reset]');
+
+    const apply = () => {
+      const want: Record<string, string> = {};
+      selects.forEach((s) => (want[s.dataset.filter!] = s.value));
+      let shown = 0;
+      cards.forEach((c) => {
+        const ok = Object.entries(want).every(([k, v]) => !v || c.dataset[k] === v);
+        c.classList.toggle('hidden', !ok);
+        if (ok) { shown++; c.classList.add('is-visible'); }
+      });
+      if (count) count.textContent = String(shown);
+      empty?.classList.toggle('hidden', shown > 0);
+    };
+    selects.forEach((s) => s.addEventListener('change', apply));
+    reset?.addEventListener('click', () => { selects.forEach((s) => (s.value = '')); apply(); });
+  </script>
+</Base>

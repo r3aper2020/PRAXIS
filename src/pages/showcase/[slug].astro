@@ -1,0 +1,113 @@
+---
+import { Picture } from 'astro:assets';
+import Base from '../../layouts/Base.astro';
+import ClosingCTA from '../../components/ClosingCTA.astro';
+import { projects } from '../../data/showcase';
+
+export function getStaticPaths() {
+  return projects.map((p) => ({ params: { slug: p.slug }, props: { project: p } }));
+}
+const { project: p } = Astro.props;
+
+const ld = {
+  '@context': 'https://schema.org',
+  '@type': 'CreativeWork',
+  name: p.name,
+  description: p.summary,
+  genre: p.kind,
+  creator: { '@type': 'Organization', name: 'Praxis RPT' },
+  isBasedOn: 'Fictional concept demonstration built on synthetic data',
+};
+---
+
+<Base title={`${p.name} — Showcase`} description={`${p.tagline}. ${p.summary}`} jsonLd={ld}>
+  <section class="glow relative pt-32 pb-12 lg:pt-40 lg:pb-16">
+    <div class="wrap">
+      <a href="/showcase" class="link-quiet inline-flex items-center gap-2 text-sm" data-reveal>
+        <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M9 2L4 7l5 5" /></svg>
+        Showcase
+      </a>
+      <div class="mt-6 flex flex-wrap gap-2" data-reveal style="--reveal-delay:60ms">
+        <span class="rounded-full border border-line-strong px-3 py-1 font-mono text-[0.65rem] uppercase tracking-[0.14em] text-muted">{p.kind}</span>
+        <span class="rounded-full border border-line-strong px-3 py-1 font-mono text-[0.65rem] uppercase tracking-[0.14em] text-muted">{p.industry}</span>
+      </div>
+      <div class="mt-8 max-w-3xl">
+        <p class="label" data-reveal style="--reveal-delay:100ms">Concept demonstration</p>
+        <h1 class="mt-3 text-4xl sm:text-5xl lg:text-6xl" data-reveal style="--reveal-delay:140ms">{p.name}</h1>
+        <p class="mt-4 text-xl text-accent" data-reveal style="--reveal-delay:180ms">{p.tagline}</p>
+        <p class="mt-5 text-lg text-muted" data-reveal style="--reveal-delay:220ms">{p.summary}</p>
+        <div class="mt-8 flex flex-wrap gap-3" data-reveal style="--reveal-delay:280ms">
+          <a href={`/contact?interest=walkthrough&project=${p.slug}`} class="btn btn-primary">Request a walkthrough</a>
+          <a href="/pricing" class="btn btn-ghost">See Sprint pricing</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="pb-16 lg:pb-24">
+    <div class="wrap">
+      <figure data-reveal>
+        <div class="card overflow-hidden p-1.5 sm:p-2">
+          <Picture
+            src={p.image}
+            formats={['avif']}
+            fallbackFormat="webp"
+            widths={[720, 1200, 1672]}
+            sizes="(min-width: 1152px) 1100px, 100vw"
+            alt={`${p.name} prototype: ${p.screens}`}
+            class="w-full rounded-lg"
+            loading="eager"
+            fetchpriority="high"
+          />
+        </div>
+        <figcaption class="mt-3 text-center text-sm text-muted-2">Screens shown: {p.screens}</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="section rule">
+    <div class="wrap grid gap-12 lg:grid-cols-2 lg:gap-16">
+      <div data-reveal>
+        <p class="label">The problem</p>
+        <h2 class="mt-3 text-3xl">Where it starts.</h2>
+        <p class="mt-5 text-lg text-muted">{p.problem}</p>
+      </div>
+      <div data-reveal style="--reveal-delay:100ms">
+        <p class="label">The prototype</p>
+        <h2 class="mt-3 text-3xl">What it demonstrates.</h2>
+        <p class="mt-5 text-lg text-muted">{p.prototype}</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="pb-8">
+    <div class="wrap">
+      <div class="card grid gap-8 p-6 md:grid-cols-2 lg:grid-cols-4 lg:p-8" data-reveal>
+        <dl class="grid gap-4 text-sm lg:col-span-1">
+          <div><dt class="label-muted">Industry</dt><dd class="mt-1 text-white">{p.industry}</dd></div>
+          <div><dt class="label-muted">Category</dt><dd class="mt-1 text-white">{p.category}</dd></div>
+          <div><dt class="label-muted">Project type</dt><dd class="mt-1 text-white">{p.kind}</dd></div>
+          <div><dt class="label-muted">Demonstration access</dt><dd class="mt-1 text-white">Walkthrough on request</dd></div>
+        </dl>
+        <div class="lg:col-span-2">
+          <p class="label-muted">Capabilities</p>
+          <ul class="check-list mt-3">{p.capabilities.map((c) => <li>{c}</li>)}</ul>
+        </div>
+        <div>
+          <p class="label-muted">Tags</p>
+          <ul class="mt-3 flex flex-wrap gap-2">
+            {p.tags.map((t) => <li class="rounded-md border border-line-strong px-2.5 py-1 text-xs text-muted">{t}</li>)}
+          </ul>
+        </div>
+      </div>
+      <p class="mt-4 text-xs text-muted-2">{p.name} is a fictional concept demonstration. All data shown is synthetic.</p>
+    </div>
+  </section>
+
+  <ClosingCTA
+    title="Have a problem like this one?"
+    text="Tell us about it. A Sprint can show the part that matters within a week of sign-off, on synthetic data, with nothing charged until you approve the requirements."
+    primary={{ label: 'Request a walkthrough', href: `/contact?interest=walkthrough&project=${p.slug}` }}
+    secondary={{ label: 'Back to the showcase', href: '/showcase' }}
+  />
+</Base>

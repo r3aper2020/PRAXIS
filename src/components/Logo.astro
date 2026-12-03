@@ -1,0 +1,13 @@
+---
+interface Props { class?: string; height?: number }
+const { class: cls = '', height = 28 } = Astro.props;
+---
+<img
+  src="/brand/logo.webp"
+  alt="Praxis RPT"
+  height={height}
+  width={Math.round(height * (1055 / 248))}
+  class:list={['block w-auto select-none', cls]}
+  style={`height:${height}px`}
+  decoding="async"
+/>

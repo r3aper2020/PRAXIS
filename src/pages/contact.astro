@@ -1,0 +1,57 @@
+---
+import Base from '../layouts/Base.astro';
+import ContactForm from '../components/ContactForm';
+import { steps } from '../data/steps';
+import { site } from '../data/site';
+
+const endpoint = import.meta.env.PUBLIC_CONTACT_ENDPOINT || '';
+const bookingUrl = import.meta.env.PUBLIC_BOOKING_URL || '';
+const next = steps.slice(0, 3);
+---
+
+<Base title="Book a Discovery Call" description="Tell Praxis RPT about the idea you want to see working. Share a few details and we will send you a plan to approve. No cost, no obligation, and nothing charged before sign-off.">
+  <section class="glow relative pt-36 pb-10 lg:pt-44 lg:pb-14">
+    <div class="wrap">
+      <div class="max-w-3xl">
+        <p class="label" data-reveal>Discovery inquiry</p>
+        <h1 class="mt-4 text-4xl sm:text-5xl lg:text-[3.5rem]" data-reveal style="--reveal-delay:80ms">Tell us about the idea you want to see working.</h1>
+        <p class="mt-6 text-lg text-muted" data-reveal style="--reveal-delay:160ms">
+          Share a few details and we will send you a plan to approve. A call is optional. There is no cost and no obligation at this stage.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <section class="pb-24">
+    <div class="wrap grid gap-12 lg:grid-cols-[3fr_2fr] lg:gap-16">
+      <div class="relative" data-reveal>
+        <ContactForm client:load endpoint={endpoint} bookingUrl={bookingUrl} email={site.email} />
+      </div>
+      <aside class="lg:sticky lg:top-24 lg:self-start" data-reveal style="--reveal-delay:120ms">
+        <div class="card p-6">
+          <p class="label">What happens next</p>
+          <ol class="mt-5 grid gap-5">
+            {
+              next.map((s) => (
+                <li class="flex gap-4">
+                  <span class="num mt-0.5 text-sm text-accent">{s.n}</span>
+                  <div>
+                    <p class="font-display text-base text-white">{s.title}</p>
+                    <p class="mt-0.5 font-mono text-[0.65rem] uppercase tracking-[0.14em] text-muted-2">{s.time}</p>
+                    <p class="mt-1.5 text-sm text-muted">{s.text}</p>
+                  </div>
+                </li>
+              ))
+            }
+          </ol>
+          <a href="/how-it-works" class="link mt-6 inline-block text-sm">See the full process →</a>
+        </div>
+        <div class="card mt-4 p-6">
+          <p class="label-muted">Prefer email?</p>
+          <a href={`mailto:${site.email}`} class="mt-2 inline-block font-display text-lg text-white hover:text-accent">{site.email}</a>
+          <p class="mt-2 text-sm text-muted">We reply within one business day.</p>
+        </div>
+      </aside>
+    </div>
+  </section>
+</Base>

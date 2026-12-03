@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+Disallow: /portal
+Disallow: /team
+Disallow: /p/
+
+Sitemap: https://praxis-rpt.com/sitemap-index.xml

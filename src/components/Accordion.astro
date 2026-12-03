@@ -1,0 +1,22 @@
+---
+import type { Faq } from '../data/faq';
+interface Props { items: Faq[]; name?: string }
+const { items, name } = Astro.props;
+---
+<div class="accordion">
+  {
+    items.map((item) => (
+      <details class="acc" name={name}>
+        <summary>
+          <span>{item.q}</span>
+          <span class="acc-icon" aria-hidden="true">
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M6 1v10M1 6h10" /></svg>
+          </span>
+        </summary>
+        <div class="acc-body">
+          <p>{item.a}</p>
+        </div>
+      </details>
+    ))
+  }
+</div>

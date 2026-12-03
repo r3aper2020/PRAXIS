@@ -1,0 +1,9 @@
+---
+/**
+ * On phones the 3D sits above the copy; this gradient fades it out behind the
+ * text so the copy stays readable. Hidden from `lg` up, where the 3D is beside
+ * the copy instead.
+ */
+---
+
+<div class="pointer-events-none absolute inset-x-0 bottom-0 h-[72%] bg-gradient-to-t from-ink via-ink/85 to-transparent lg:hidden" aria-hidden="true"></div>

@@ -1,0 +1,37 @@
+---
+import Logo from './Logo.astro';
+import { site, footerColumns } from '../data/site';
+const year = new Date().getFullYear();
+---
+
+<footer class="relative z-10 border-t border-line bg-ink">
+  <div class="wrap py-14 lg:py-16">
+    <div class="grid gap-10 md:grid-cols-2 lg:grid-cols-5 lg:gap-8">
+      <div class="md:col-span-2 lg:col-span-1">
+        <a href="/" class="inline-block" aria-label="Praxis RPT home"><Logo height={26} /></a>
+        <p class="mt-5 font-display text-lg leading-snug text-white">{site.tagline}</p>
+        <p class="mt-1 text-sm text-muted">{site.secondLine}</p>
+      </div>
+      {
+        footerColumns.map((col) => (
+          <div>
+            <h3 class="label-muted mb-4">{col.title}</h3>
+            <ul class="grid gap-2.5">
+              {col.links.map((l) => (
+                <li>
+                  <a href={l.href} class="link-quiet text-sm">
+                    {l.label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))
+      }
+    </div>
+    <div class="mt-12 flex flex-col gap-3 border-t border-line pt-6 text-xs text-muted-2 md:flex-row md:items-center md:justify-between">
+      <p>© {year} {site.legalName}. All rights reserved.</p>
+      <p>Showcase prototypes are fictional demonstrations built on synthetic data.</p>
+    </div>
+  </div>
+</footer>

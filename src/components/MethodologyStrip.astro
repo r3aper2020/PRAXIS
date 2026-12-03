@@ -1,0 +1,16 @@
+---
+interface Props { cta?: string }
+const { cta = 'See how we build' } = Astro.props;
+---
+<section class="border-y border-line bg-ink-2/60">
+  <div class="wrap flex flex-col gap-6 py-10 md:flex-row md:items-center md:justify-between" data-reveal>
+    <div>
+      <p class="label">Our methodology</p>
+      <h2 class="mt-2 text-2xl sm:text-3xl">Accelerated by AI. Engineered by humans.</h2>
+      <p class="mt-2 max-w-xl text-muted">
+        In-house AI-assisted tooling makes us fast. Experienced engineers who design, review and stand behind every prototype make us trustworthy.
+      </p>
+    </div>
+    <a href="/methodology" class="btn btn-ghost shrink-0">{cta}</a>
+  </div>
+</section>

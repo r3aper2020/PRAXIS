@@ -1,0 +1,76 @@
+---
+import Base from '../layouts/Base.astro';
+import Accordion from '../components/Accordion.astro';
+import ClosingCTA from '../components/ClosingCTA.astro';
+import { faqGroups } from '../data/faq';
+import { site } from '../data/site';
+
+const all = faqGroups.flatMap((g) => g.items);
+const faqLd = {
+  '@context': 'https://schema.org',
+  '@type': 'FAQPage',
+  mainEntity: all.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })),
+};
+---
+
+<Base title="FAQ" description="Answers to common questions about Praxis RPT prototypes, engagements and pricing, process and security, and our AI-assisted methodology." jsonLd={faqLd}>
+  <section class="glow relative pt-36 pb-12 lg:pt-44 lg:pb-16">
+    <div class="wrap">
+      <p class="label" data-reveal>FAQ</p>
+      <h1 class="mt-4 text-4xl sm:text-5xl lg:text-[3.5rem]" data-reveal style="--reveal-delay:80ms">Frequently asked questions.</h1>
+      <p class="mt-6 max-w-2xl text-lg text-muted" data-reveal style="--reveal-delay:160ms">
+        If your question is not here, <a href="/contact" class="link">book a call</a> or email <a href={`mailto:${site.email}`} class="link">{site.email}</a>.
+      </p>
+    </div>
+  </section>
+
+  <section class="section rule pt-8 lg:pt-10">
+    <div class="wrap grid gap-10 lg:grid-cols-[14rem_1fr] lg:gap-16">
+      <nav class="lg:sticky lg:top-24 lg:self-start" aria-label="FAQ sections" data-reveal>
+        <p class="label-muted">Sections</p>
+        <ul class="mt-4 grid gap-1">
+          {
+            faqGroups.map((g) => (
+              <li>
+                <a href={`#${g.id}`} class="flex items-center justify-between rounded-md px-3 py-2 text-sm text-muted transition-colors hover:bg-white/5 hover:text-white" data-faq-link={g.id}>
+                  <span>{g.title}</span>
+                  <span class="num text-xs text-muted-2">{g.items.length}</span>
+                </a>
+              </li>
+            ))
+          }
+        </ul>
+      </nav>
+      <div class="grid gap-14">
+        {
+          faqGroups.map((g) => (
+            <section id={g.id} class="scroll-mt-24" data-reveal>
+              <h2 class="text-2xl sm:text-3xl">{g.title}</h2>
+              <div class="mt-5">
+                <Accordion items={g.items} name={`faq-${g.id}`} />
+              </div>
+            </section>
+          ))
+        }
+      </div>
+    </div>
+  </section>
+
+  <ClosingCTA />
+
+  <script>
+    const links = Array.from(document.querySelectorAll<HTMLAnchorElement>('[data-faq-link]'));
+    const sections = links.map((l) => document.getElementById(l.dataset.faqLink!)).filter(Boolean) as HTMLElement[];
+    const io = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((e) => {
+          if (e.isIntersecting) {
+            links.forEach((l) => l.classList.toggle('text-white', l.dataset.faqLink === e.target.id));
+          }
+        });
+      },
+      { rootMargin: '-20% 0px -70% 0px' },
+    );
+    sections.forEach((s) => io.observe(s));
+  </script>
+</Base>

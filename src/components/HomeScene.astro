@@ -1,0 +1,67 @@
+---
+/**
+ * Fixed 3D layer behind the home page. Each section marked `data-stage` is a
+ * stop for the particle cloud; the cloud rests in a form while a section is
+ * centred and transforms between forms as you scroll. Without WebGL, with
+ * reduced motion or Save-Data, a static glow is shown instead. Nothing is
+ * drawn until that decision is made, so the page never flashes a placeholder.
+ */
+---
+
+<div class="pointer-events-none fixed inset-0 -z-10 will-change-transform" aria-hidden="true" data-cloud-layer>
+  <div class="absolute inset-0 hidden bg-[radial-gradient(40%_45%_at_72%_45%,rgb(59_123_255/0.22),transparent_70%)]" data-cloud-still></div>
+  <div class="absolute inset-0 opacity-0 transition-opacity duration-[1400ms]" data-cloud-wrap>
+    <canvas class="absolute inset-0 h-full w-full" data-cloud-canvas></canvas>
+  </div>
+</div>
+
+<script>
+  import { canRun3D } from '../lib/can3d';
+
+  const TEXTURES = [
+    '/3d/hyperion-ops.jpg',
+    '/3d/crestview-capital.jpg',
+    '/3d/visionforge.jpg',
+    '/3d/fieldpilot.jpg',
+    '/3d/realtorpro.jpg',
+    '/3d/scenariolab.jpg',
+    '/3d/peopleops.jpg',
+    '/3d/cheerconnect-2.jpg',
+  ];
+
+  const root = document.querySelector<HTMLElement>('[data-cloud-root]');
+  const layer = document.querySelector<HTMLElement>('[data-cloud-layer]');
+  const still = document.querySelector<HTMLElement>('[data-cloud-still]');
+  const wrap = document.querySelector<HTMLElement>('[data-cloud-wrap]');
+  const canvas = document.querySelector<HTMLCanvasElement>('[data-cloud-canvas]');
+
+  const decide = () => {
+    if (!root || !layer || !still || !wrap || !canvas) return;
+    if (!canRun3D()) {
+      still.classList.remove('hidden');
+      return;
+    }
+    const fallback = (err: unknown) => {
+      console.warn('3D scene unavailable', err);
+      still.classList.remove('hidden');
+    };
+    import('../lib/cloud-scene')
+      .then(({ startCloud }) => {
+        startCloud({
+          canvas,
+          root,
+          layer,
+          textures: TEXTURES,
+          logoSrc: '/brand/mark.png',
+          buildIndex: 0,
+          onReady: () => {
+            wrap.style.opacity = '1';
+          },
+        });
+      })
+      .catch(fallback);
+  };
+  // Let text and layout paint first, then decide.
+  if ('requestIdleCallback' in window) window.requestIdleCallback(decide, { timeout: 400 });
+  else setTimeout(decide, 100);
+</script>

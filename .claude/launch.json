@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "praxis-dev",
+      "runtimeExecutable": "zsh",
+      "runtimeArgs": ["-lc", "source ~/.nvm/nvm.sh && nvm use 24 >/dev/null && npx astro dev --port 4321 --host 127.0.0.1"],
+      "port": 4321
+    },
+    {
+      "name": "praxis-preview",
+      "runtimeExecutable": "zsh",
+      "runtimeArgs": ["-lc", "source ~/.nvm/nvm.sh && nvm use 24 >/dev/null && npx astro preview --port 4322 --host 127.0.0.1"],
+      "port": 4322
+    }
+  ]
+}

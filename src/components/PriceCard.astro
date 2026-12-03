@@ -1,0 +1,46 @@
+---
+import type { Plan } from '../data/plans';
+interface Props { plan: Plan; compact?: boolean }
+const { plan, compact = false } = Astro.props;
+---
+
+<article
+  id={plan.id}
+  class:list={[
+    'card relative flex h-full flex-col p-6 scroll-mt-24',
+    plan.highlight && 'border-accent/70 shadow-[0_0_0_1px_rgba(59,123,255,0.35),0_24px_60px_-30px_rgba(59,123,255,0.5)]',
+  ]}
+>
+  {
+    plan.tag && (
+      <span class="absolute -top-3 left-6 rounded-full bg-accent px-3 py-1 font-mono text-[0.65rem] font-medium uppercase tracking-[0.14em] text-white">
+        {plan.tag}
+      </span>
+    )
+  }
+  <p class="label-muted">{plan.kind}</p>
+  <h3 class="mt-3 text-2xl">{plan.name}</h3>
+  <p class="mt-1.5 text-sm text-muted">{plan.purpose}</p>
+
+  <div class="mt-6 flex items-baseline gap-2">
+    <span class="num text-3xl font-medium text-white">{plan.price}</span>
+    <span class="text-sm text-muted">{plan.priceNote}</span>
+  </div>
+
+  <dl class="mt-5 grid grid-cols-2 gap-3 border-y border-line py-4">
+    <div>
+      <dt class="text-[0.7rem] uppercase tracking-wider text-muted-2">{plan.included.label}</dt>
+      <dd class="num mt-1 text-sm text-white">{plan.included.value}</dd>
+    </div>
+    <div>
+      <dt class="text-[0.7rem] uppercase tracking-wider text-muted-2">{plan.extra.label}</dt>
+      <dd class="num mt-1 text-sm text-white">{plan.extra.value}</dd>
+    </div>
+  </dl>
+
+  <ul class:list={['check-list mt-5', compact && 'text-sm']}>
+    {plan.features.map((f) => <li>{f}</li>)}
+  </ul>
+
+  <a href={plan.href} class:list={['btn btn-block mt-7', plan.highlight ? 'btn-primary' : 'btn-ghost']}>{plan.cta}</a>
+</article>

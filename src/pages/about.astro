@@ -1,0 +1,50 @@
+---
+import Base from '../layouts/Base.astro';
+import PageHero from '../components/PageHero.astro';
+import SectionHead from '../components/SectionHead.astro';
+import MethodologyStrip from '../components/MethodologyStrip.astro';
+import ClosingCTA from '../components/ClosingCTA.astro';
+import { aboutParagraphs, workPrinciples } from '../data/about';
+---
+
+<Base title="About" description="Praxis RPT is an outsourced innovation partner, not a traditional software development agency. We help organizations experience ideas before they invest in them.">
+  <PageHero
+    label="About"
+    title="We help organizations experience ideas before they invest in them."
+    lede="We are an outsourced innovation partner, not a traditional software development agency."
+  />
+
+  <section class="section rule">
+    <div class="wrap grid gap-10 lg:grid-cols-[2fr_3fr] lg:gap-16">
+      <div data-reveal>
+        <p class="label">Why we exist</p>
+        <p class="mt-4 font-display text-3xl leading-tight text-white sm:text-4xl">
+          Most software projects fail at the idea stage. Nobody notices until the budget is gone.
+        </p>
+      </div>
+      <div class="prose-site text-[1.05rem]" data-reveal style="--reveal-delay:100ms">
+        {aboutParagraphs.map((p) => <p>{p}</p>)}
+      </div>
+    </div>
+  </section>
+
+  <section class="section rule">
+    <div class="wrap">
+      <SectionHead label="Principles" title="How we work." />
+      <div class="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {
+          workPrinciples.map((p, i) => (
+            <div class="card p-6" data-reveal style={`--reveal-delay:${(i % 3) * 80}ms`}>
+              <p class="num text-sm text-accent">{p.n}</p>
+              <h3 class="mt-3 text-xl">{p.title}</h3>
+              <p class="mt-2 text-sm text-muted">{p.text}</p>
+            </div>
+          ))
+        }
+      </div>
+    </div>
+  </section>
+
+  <MethodologyStrip />
+  <ClosingCTA />
+</Base>
