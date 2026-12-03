@@ -94,7 +94,7 @@ Blaze plan.
 
 ## Client login
 
-The header's "Client login" link points to `/portal`, currently a placeholder
-page (marked `noindex`). The future portal/team app can replace that route or
+Not linked from the site yet (by design, until the portal is built). `/portal`
+exists as a placeholder page (marked `noindex`) for when it is. The future portal/team app can replace that route or
 live on its own subdomain; `robots.txt` already excludes `/portal`, `/team`
 and `/p/`.

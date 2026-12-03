@@ -13,7 +13,6 @@ export const site = {
     { label: 'Prototype delivery', value: '3–5 business days*' },
     { label: 'Engagements', value: 'One-time or ongoing' },
   ],
-  loginUrl: '/portal',
 };
 
 export const nav = [
@@ -57,7 +56,6 @@ export const footerColumns = [
     links: [
       { label: 'Privacy Policy', href: '/privacy' },
       { label: 'Terms of Service', href: '/terms' },
-      { label: 'Client Login', href: '/portal' },
     ],
   },
 ];

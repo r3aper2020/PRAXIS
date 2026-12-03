@@ -18,7 +18,8 @@ import * as THREE from 'three';
 
 export interface StageRegion { x0: number; y0: number; x1: number; y1: number }
 
-const HEADER = 64;
+/** Fallback header height; the real one is measured. */
+const HEADER = 72;
 const smooth = (a: number, b: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
@@ -39,6 +40,9 @@ const SCREEN_W = 3.5;
 const SCREEN_H = SCREEN_W / SCREEN_ASPECT;
 /** Width of the logo form in local units. */
 const LOGO_W = 3.3;
+/** Pointer path samples the brush remembers (one every BRUSH_STEP local units). */
+const BRUSH_TRAIL = 64;
+const BRUSH_STEP = 0.1;
 
 /**
  * Works out where the 3D can sit for a section: beside its copy when the copy
@@ -46,9 +50,9 @@ const LOGO_W = 3.3;
  * (marked `data-copy`), so it adapts to any viewport width and height. A copy
  * block marked `data-place="above"` always gets the 3D above it.
  */
-export function regionFor(section: HTMLElement, vw: number, vh: number): StageRegion {
+export function regionFor(section: HTMLElement, vw: number, vh: number, header = HEADER): StageRegion {
   const m = Math.max(16, Math.min(vw, vh) * 0.04);
-  const full = { x0: m, y0: HEADER + m, x1: vw - m, y1: vh - m };
+  const full = { x0: m, y0: header + m, x1: vw - m, y1: vh - m };
   const copy = section.querySelector<HTMLElement>('[data-copy]');
   if (!copy) return full;
   const s = section.getBoundingClientRect();
@@ -62,7 +66,7 @@ export function regionFor(section: HTMLElement, vw: number, vh: number): StageRe
     return copyOnLeft ? { ...full, x0: r.right + gap } : { ...full, x1: r.left - gap };
   }
   const top = r.top + shift;
-  return { x0: m, y0: HEADER + m * 0.5, x1: vw - m, y1: Math.max(HEADER + m + 80, top - Math.max(20, vh * 0.03)) };
+  return { x0: m, y0: header + m * 0.5, x1: vw - m, y1: Math.max(header + m + 80, top - Math.max(20, vh * 0.03)) };
 }
 
 /* --------------------------------- Shaders ---------------------------------- */
@@ -124,8 +128,8 @@ const vertex = /* glsl */ `
   uniform float uIntro;
   uniform float uFade;
   uniform float uLogo;
-  uniform vec2 uPointer;
-  uniform float uPush;
+  uniform vec4 uTrail[${BRUSH_TRAIL}];
+  uniform float uTrailT[${BRUSH_TRAIL}];
   uniform sampler2D uTexA;
   uniform sampler2D uTexB;
   attribute vec3 aCloud;
@@ -153,14 +157,32 @@ const vertex = /* glsl */ `
     vec3 p = c + n * 0.6;
 
     // Logo: particles gather into the mark in a staggered wave (a few stay
-    // behind as faint dust). The mouse pushes and swirls them nearby.
+    // behind as faint dust).
     float lg = clamp(uLogo * 1.6 - aRand * 0.6, 0.0, 1.0);
     lg = lg * lg * (3.0 - 2.0 * lg) * aLogo.w;
     vec3 lp = aLogo.xyz + n * 0.01;
-    vec2 d = lp.xy - uPointer;
-    float f = exp(-dot(d, d) / 0.16) * uPush;
-    lp.xy += normalize(d + 1e-4) * f * 0.22 + vec2(-d.y, d.x) * f * 0.5;
-    lp.z += f * 0.3;
+    // Brush: like a finger through sand. Grains near the pointer's recent path
+    // are swept along the direction it moved (and parted a little to either
+    // side), then settle back where they were, each grain at its own pace.
+    vec2 sweep = vec2(0.0);
+    float grain = 0.6 + 0.8 * aRand;
+    float settle = 1.5 + 1.3 * fract(aRand * 7.3);
+    for (int i = 0; i < ${BRUSH_TRAIL}; i++) {
+      vec4 s = uTrail[i];
+      float age = t - uTrailT[i];
+      float live = step(0.0, uTrailT[i]) * step(age, settle);
+      vec2 d = lp.xy - s.xy;
+      float near = exp(-dot(d, d) / 0.07);
+      float back = 1.0 - clamp(age / settle, 0.0, 1.0);
+      back *= back;
+      vec2 side = vec2(-s.w, s.z);
+      float part = sign(dot(d, side) + 1e-4);
+      sweep += (s.zw * 0.9 + side * part * 0.45) * near * back * live;
+    }
+    float swept = length(sweep);
+    sweep *= min(1.0, 0.75 / max(swept, 1e-4));
+    lp.xy += sweep * grain;
+    lp.z += min(swept, 0.75) * 0.2 * grain;
     p = mix(p, lp, lg);
     p.z += sin(lg * 3.14159) * 0.6 * (aRand - 0.35);
 
@@ -565,7 +587,8 @@ export function startCloud({ canvas, root, layer, textures, logoSrc, buildIndex 
     layer.style.transform = over ? `translate3d(0, ${-over}px, 0)` : '';
   };
   const measure = () => {
-    regions = sections.map((el) => regionFor(el, window.innerWidth, window.innerHeight));
+    const header = document.querySelector<HTMLElement>('[data-header]')?.offsetHeight ?? HEADER;
+    regions = sections.map((el) => regionFor(el, window.innerWidth, window.innerHeight, header));
     stops = sections.map((el) => {
       const r = el.getBoundingClientRect();
       const top = r.top + window.scrollY;
@@ -573,10 +596,12 @@ export function startCloud({ canvas, root, layer, textures, logoSrc, buildIndex 
     });
     update();
   };
+  let pointerSeen = false;
   const onPointer = (e: PointerEvent) => {
     if (e.pointerType !== 'mouse') return;
     pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
     pointer.y = -((e.clientY / window.innerHeight) * 2 - 1);
+    pointerSeen = true;
   };
   measure();
   const ro = new ResizeObserver(measure);
@@ -640,8 +665,8 @@ export function startCloud({ canvas, root, layer, textures, logoSrc, buildIndex 
         uIntro: { value: 0 },
         uFade: { value: 0 },
         uLogo: { value: 0 },
-        uPointer: { value: new THREE.Vector2(99, 99) },
-        uPush: { value: 0 },
+        uTrail: { value: Array.from({ length: BRUSH_TRAIL }, () => new THREE.Vector4()) },
+        uTrailT: { value: new Float32Array(BRUSH_TRAIL).fill(-1) },
         uTexA: { value: maps[buildIndex] ?? maps[0] },
         uTexB: { value: maps[buildIndex] ?? maps[0] },
       },
@@ -711,9 +736,11 @@ export function startCloud({ canvas, root, layer, textures, logoSrc, buildIndex 
   }
 
   /* ---- Frame loop (port of useFrame) ---- */
-  let s = 0, lastS = 0, spin = 0, intro = 0, logoT = 0, push = 0;
-  const lastPtr = { x: 0, y: 0 };
+  let s = 0, lastS = 0, spin = 0, intro = 0, logoT = 0;
   const ptr = { x: 0, y: 0 };
+  // Brush trail: the pointer's path through the logo, in the logo's local space.
+  const brushLast = { x: 0, y: 0, valid: false };
+  let brushIdx = 0;
   const qA = new THREE.Quaternion();
   const qB = new THREE.Quaternion();
   const e = new THREE.Euler();
@@ -816,15 +843,34 @@ export function startCloud({ canvas, root, layer, textures, logoSrc, buildIndex 
     pos.y += Math.sin(t * 0.6) * 0.05 * (1 - screenMix * 0.7);
     const scale = lerp(a[2], b[2], f);
 
-    // Mouse position in the logo's local space; moving it stirs the particles.
-    const moved = Math.hypot(target.x - lastPtr.x, target.y - lastPtr.y);
-    lastPtr.x = target.x; lastPtr.y = target.y;
-    const seen = target.x !== 0 || target.y !== 0;
-    push += ((seen ? Math.min(1, 0.35 + moved * 12) : 0) - push) * (1 - Math.exp(-dt * (moved > 0 ? 6 : 1.5)));
-    const halfHWorld = vh * worldPerPx * 0.5;
-    const halfWWorld = vw * worldPerPx * 0.5;
-    (u.uPointer.value as THREE.Vector2).set((target.x * halfWWorld - pos.x) / scale, (target.y * halfHWorld - pos.y) / scale);
-    u.uPush.value = push * logoMix;
+    // Brush: record the pointer's path through the logo (in its local space) as
+    // evenly spaced samples carrying the direction and speed of the stroke.
+    if (pointerSeen && logoMix > 0.02) {
+      const lx = (target.x * vw * worldPerPx * 0.5 - pos.x) / scale;
+      const ly = (target.y * vh * worldPerPx * 0.5 - pos.y) / scale;
+      if (!brushLast.valid) {
+        brushLast.x = lx; brushLast.y = ly; brushLast.valid = true;
+      } else {
+        const dx = lx - brushLast.x;
+        const dy = ly - brushLast.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist >= BRUSH_STEP) {
+          const strength = 0.4 + 0.6 * Math.min(1, dist / dt / 5);
+          const steps = Math.min(8, Math.floor(dist / BRUSH_STEP));
+          const trail = u.uTrail.value as THREE.Vector4[];
+          const born = u.uTrailT.value as Float32Array;
+          for (let k = 1; k <= steps; k++) {
+            const f = k / steps;
+            trail[brushIdx].set(brushLast.x + dx * f, brushLast.y + dy * f, (dx / dist) * strength, (dy / dist) * strength);
+            born[brushIdx] = t;
+            brushIdx = (brushIdx + 1) % BRUSH_TRAIL;
+          }
+          brushLast.x = lx; brushLast.y = ly;
+        }
+      }
+    } else {
+      brushLast.valid = false;
+    }
 
     // Orientation: the cloud and constellation turn freely; the screen settles into a
     // gentle, pointer-aware tilt that faces you in the final section.
