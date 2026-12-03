@@ -5,33 +5,48 @@ const year = new Date().getFullYear();
 ---
 
 <footer class="relative z-10 border-t border-line bg-ink">
-  <div class="wrap py-14 lg:py-16">
-    <div class="grid gap-10 md:grid-cols-2 lg:grid-cols-5 lg:gap-8">
+  <div class="wrap py-12 lg:py-16">
+    <div class="grid gap-8 md:grid-cols-2 md:gap-10 lg:grid-cols-5 lg:gap-8">
       <div class="md:col-span-2 lg:col-span-1">
         <a href="/" class="inline-block" aria-label="Praxis RPT home"><Logo class="h-9" /></a>
         <p class="mt-5 font-display text-lg leading-snug text-white">{site.tagline}</p>
         <p class="mt-1 text-sm text-muted">{site.secondLine}</p>
       </div>
-      {
-        footerColumns.map((col) => (
-          <div>
-            <h3 class="label-muted mb-4">{col.title}</h3>
-            <ul class="grid gap-2.5">
-              {col.links.map((l) => (
-                <li>
-                  <a href={l.href} class="link-quiet text-sm">
-                    {l.label}
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </div>
-        ))
-      }
+      <!-- On phones each group of links is collapsed behind its heading; from `md` they are always open. -->
+      <div class="grid border-t border-line md:contents">
+        {
+          footerColumns.map((col) => (
+            <details class="footer-col group border-b border-line md:border-0" data-footer-col>
+              <summary class="flex cursor-pointer list-none items-center justify-between py-3.5 md:pointer-events-none md:cursor-default md:py-0 md:pb-4">
+                <span class="label-muted">{col.title}</span>
+                <svg class="h-4 w-4 text-muted transition-transform group-open:rotate-180 md:hidden" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M4 6l4 4 4-4" /></svg>
+              </summary>
+              <ul class="grid gap-2.5 pb-4 md:pb-0">
+                {col.links.map((l) => (
+                  <li>
+                    <a href={l.href} class="link-quiet text-sm">
+                      {l.label}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          ))
+        }
+      </div>
     </div>
-    <div class="mt-12 flex flex-col gap-3 border-t border-line pt-6 text-xs text-muted-2 md:flex-row md:items-center md:justify-between">
+    <div class="mt-10 flex flex-col gap-3 border-t border-line pt-6 text-xs text-muted-2 md:mt-12 md:flex-row md:items-center md:justify-between">
       <p>© {year} {site.legalName}. All rights reserved.</p>
       <p>Showcase prototypes are fictional demonstrations built on synthetic data.</p>
     </div>
   </div>
 </footer>
+
+<script>
+  // <details> can only be forced open with the attribute, so follow the breakpoint.
+  const cols = document.querySelectorAll<HTMLDetailsElement>('[data-footer-col]');
+  const wide = window.matchMedia('(min-width: 768px)');
+  const sync = () => cols.forEach((d) => (d.open = wide.matches));
+  sync();
+  wide.addEventListener('change', sync);
+</script>

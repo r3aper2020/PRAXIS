@@ -5,10 +5,7 @@ const path = Astro.url.pathname.replace(/\.html$/, '').replace(/\/$/, '') || '/'
 const isActive = (href: string) => path === href || (href !== '/' && path.startsWith(href + '/'));
 ---
 
-<!--
-  One header, no menu button: from `lg` the links sit between the logo and the
-  call to action; below that they move to a scrollable row under the logo.
--->
+<!-- From `lg` the links sit in the bar; below that they live in a slide-in drawer. -->
 <header
   data-header
   data-scrolled="false"
@@ -36,28 +33,94 @@ const isActive = (href: string) => path === href || (href !== '/' && path.starts
       }
     </nav>
 
-    <a href="/contact" class="btn btn-primary btn-sm shrink-0">
-      <span class="sm:hidden">Book a call</span>
-      <span class="hidden sm:inline">Book a discovery call</span>
-    </a>
+    <div class="flex items-center gap-3">
+      <a href="/contact" class="btn btn-primary btn-sm hidden sm:inline-flex">Book a discovery call</a>
+      <button
+        type="button"
+        class="inline-flex h-10 w-10 items-center justify-center rounded-md border border-line-strong text-white lg:hidden"
+        aria-controls="mobile-menu"
+        aria-expanded="false"
+        aria-label="Open menu"
+        data-menu-toggle
+      >
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+          <path d="M3 6h14M3 10h14M3 14h14" />
+        </svg>
+      </button>
+    </div>
   </div>
 
-  <nav class="scrollbar-none overflow-x-auto lg:hidden" aria-label="Primary">
-    <div class="wrap flex h-11 items-center gap-1">
-      {
-        nav.map((item) => (
-          <a
-            href={item.href}
-            aria-current={isActive(item.href) ? 'page' : undefined}
-            class:list={[
-              'relative shrink-0 whitespace-nowrap rounded-md px-2.5 py-1.5 text-[0.8125rem] transition-colors',
-              isActive(item.href) ? 'bg-white/[0.06] text-white' : 'text-muted hover:text-white',
-            ]}
-          >
-            {item.label}
-          </a>
-        ))
-      }
+  <!-- Drawer -->
+  <div id="mobile-menu" class="fixed inset-0 z-[60] hidden lg:hidden" data-menu-panel>
+    <div class="absolute inset-0 bg-black/60 backdrop-blur-sm" data-menu-backdrop></div>
+    <div
+      class="absolute inset-y-0 right-0 flex w-[min(22rem,88vw)] translate-x-full flex-col border-l border-line bg-ink-2 shadow-2xl transition-transform duration-300 ease-out-expo data-[open=true]:translate-x-0"
+      data-menu-drawer
+      data-open="false"
+    >
+      <div class="flex h-16 items-center justify-between px-5">
+        <Logo class="h-7" />
+        <button type="button" class="inline-flex h-10 w-10 items-center justify-center rounded-md border border-line-strong" aria-label="Close menu" data-menu-close>
+          <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15" /></svg>
+        </button>
+      </div>
+      <nav class="flex flex-col px-3 pt-4" aria-label="Primary">
+        {
+          nav.map((item) => (
+            <a
+              href={item.href}
+              aria-current={isActive(item.href) ? 'page' : undefined}
+              class:list={[
+                'rounded-md px-3 py-3 font-display text-lg transition-colors',
+                isActive(item.href) ? 'bg-white/5 text-white' : 'text-muted hover:text-white',
+              ]}
+            >
+              {item.label}
+            </a>
+          ))
+        }
+      </nav>
+      <div class="mt-auto border-t border-line p-5">
+        <a href="/contact" class="btn btn-primary btn-block">Book a discovery call</a>
+      </div>
     </div>
-  </nav>
+  </div>
 </header>
+
+<script>
+  const toggle = document.querySelector<HTMLButtonElement>('[data-menu-toggle]');
+  const panel = document.querySelector<HTMLElement>('[data-menu-panel]');
+  const drawer = document.querySelector<HTMLElement>('[data-menu-drawer]');
+  const closeBtn = document.querySelector<HTMLButtonElement>('[data-menu-close]');
+  const backdrop = document.querySelector<HTMLElement>('[data-menu-backdrop]');
+
+  const isOpen = () => toggle?.getAttribute('aria-expanded') === 'true';
+  const setOpen = (open: boolean) => {
+    if (!toggle || !panel || !drawer || open === isOpen()) return;
+    toggle.setAttribute('aria-expanded', String(open));
+    toggle.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
+    if (open) {
+      panel.classList.remove('hidden');
+      requestAnimationFrame(() => {
+        drawer.dataset.open = 'true';
+        closeBtn?.focus();
+      });
+      document.documentElement.style.overflow = 'hidden';
+      window.__lenis?.stop();
+    } else {
+      drawer.dataset.open = 'false';
+      document.documentElement.style.overflow = '';
+      window.__lenis?.start();
+      setTimeout(() => panel.classList.add('hidden'), 300);
+      toggle.focus();
+    }
+  };
+
+  toggle?.addEventListener('click', () => setOpen(!isOpen()));
+  closeBtn?.addEventListener('click', () => setOpen(false));
+  backdrop?.addEventListener('click', () => setOpen(false));
+  document.addEventListener('keydown', (e) => e.key === 'Escape' && setOpen(false));
+  drawer?.querySelectorAll('a').forEach((a) => a.addEventListener('click', () => setOpen(false)));
+  // Close if the viewport grows past the drawer's breakpoint while it is open.
+  window.matchMedia('(min-width: 1024px)').addEventListener('change', (e) => e.matches && setOpen(false));
+</script>
