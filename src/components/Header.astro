@@ -6,11 +6,12 @@ const isActive = (href: string) => path === href || (href !== '/' && path.starts
 ---
 
 <!-- From `lg` the links sit in the bar; below that they live in a slide-in drawer. -->
-<header
-  data-header
-  data-scrolled="false"
-  class="fixed inset-x-0 top-0 z-50 transition-colors duration-300 data-[scrolled=true]:border-b data-[scrolled=true]:border-line data-[scrolled=true]:bg-ink/85 data-[scrolled=true]:backdrop-blur-md"
->
+<header data-header data-scrolled="false" class="group fixed inset-x-0 top-0 z-50">
+  <!-- The bar's backdrop fades in as one layer once the page has scrolled, so blur, tint and rule never pop separately. -->
+  <div
+    class="pointer-events-none absolute inset-0 -z-10 border-b border-line bg-ink/85 opacity-0 backdrop-blur-md transition-opacity duration-300 group-data-[scrolled=true]:opacity-100"
+    aria-hidden="true"
+  ></div>
   <div class="wrap flex h-16 items-center justify-between gap-4 lg:h-[4.5rem] lg:gap-6">
     <a href="/" class="flex shrink-0 items-center" aria-label="Praxis RPT home">
       <Logo class="h-8 lg:h-10" />

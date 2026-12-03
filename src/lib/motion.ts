@@ -11,11 +11,15 @@ export function initMotion() {
   if (started) return;
   started = true;
 
-  // Header scrolled state
+  // Header scrolled state, with hysteresis so it cannot flicker around the threshold.
   const header = document.querySelector<HTMLElement>('[data-header]');
+  let scrolled = false;
   const onScroll = () => {
     if (!header) return;
-    header.dataset.scrolled = window.scrollY > 24 ? 'true' : 'false';
+    const y = window.scrollY;
+    if (!scrolled && y > 48) scrolled = true;
+    else if (scrolled && y < 8) scrolled = false;
+    header.dataset.scrolled = String(scrolled);
   };
   onScroll();
   window.addEventListener('scroll', onScroll, { passive: true });
