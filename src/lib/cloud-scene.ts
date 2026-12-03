@@ -27,18 +27,19 @@ const smooth = (a: number, b: number, x: number) => {
 };
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
+/** The prototype screen: 16:9 on wide viewports, a squarer 4:3 crop on phones so it can use the height. */
 const SCREEN_ASPECT = 16 / 9;
+const SCREEN_ASPECT_NARROW = 4 / 3;
 const FOV = 35;
 const CAMERA_Z = 7.5;
+const SCREEN_W = 3.5;
 /** Half-extents (local units) of each form, used to fit it into its area. */
-const FORM_HALF: [number, number][] = [
+const formHalves = (screenH: number): [number, number][] => [
   [1.8, 1.45], // logo
   [2.2, 1.9], // constellation (allows for rotation and perspective)
-  [1.8, 1.02], // screen
-  [1.8, 1.02], // screen, facing
+  [SCREEN_W / 2 + 0.05, screenH / 2 + 0.04], // screen
+  [SCREEN_W / 2 + 0.05, screenH / 2 + 0.04], // screen, facing
 ];
-const SCREEN_W = 3.5;
-const SCREEN_H = SCREEN_W / SCREEN_ASPECT;
 /** Width of the logo form in local units. */
 const LOGO_W = 3.3;
 /** Cells across the fluid grid the pointer stirs (see flow-field.ts). */
@@ -71,6 +72,20 @@ export function regionFor(section: HTMLElement, vw: number, vh: number, header =
 }
 
 /* --------------------------------- Shaders ---------------------------------- */
+
+/**
+ * Fits a screenshot of aspect `a` onto the screen (aspect uScreenAspect)
+ * without stretching: a taller image is cropped from the top (keeping its
+ * header), a wider one from the sides (keeping its centre).
+ */
+const cover = /* glsl */ `
+  uniform float uScreenAspect;
+  vec2 cover(vec2 uv, float a) {
+    float fy = min(1.0, a / uScreenAspect);
+    float fx = min(1.0, uScreenAspect / a);
+    return vec2(0.5 + (uv.x - 0.5) * fx, 1.0 - (1.0 - uv.y) * fy);
+  }
+`;
 
 /**
  * Water: a displacement field in screen space (from FlowField) that every
@@ -151,6 +166,8 @@ const vertex = /* glsl */ `
   uniform float uLogo;
   uniform sampler2D uTexA;
   uniform sampler2D uTexB;
+  uniform float uAspA;
+  uniform float uAspB;
   attribute vec3 aCloud;
   attribute vec3 aNet;
   attribute vec3 aFrom;
@@ -165,6 +182,7 @@ const vertex = /* glsl */ `
   varying float vAlpha;
   ${noise}
   ${water}
+  ${cover}
   void main() {
     float t = uTime;
 
@@ -216,7 +234,7 @@ const vertex = /* glsl */ `
     vec3 base = mix(cloudCol, aLogoCol * sheen, lg);
     base = mix(base, netCol, uNet);
     vec2 uv = vec2(aUv.x, 1.0 - aUv.y);
-    vec3 img = mix(textureLod(uTexA, uv, 2.0).rgb, textureLod(uTexB, uv, 2.0).rgb, k);
+    vec3 img = mix(textureLod(uTexA, cover(uv, uAspA), 2.0).rgb, textureLod(uTexB, cover(uv, uAspB), 2.0).rgb, k);
     // Lift dark UI so it glows, over a faint steel base that outlines the screen.
     vec3 screenCol = pow(img, vec3(0.75)) * 1.35 + vec3(0.0, 0.07, 0.12);
     vColor = mix(base, screenCol, smoothstep(0.5, 1.0, e)) + bump * 0.25;
@@ -302,11 +320,7 @@ const screenFragment = /* glsl */ `
   uniform float uSwap;
   uniform float uOpacity;
   varying vec2 vUv;
-  const float SCREEN = ${SCREEN_ASPECT.toFixed(5)};
-  vec2 cover(vec2 uv, float a) {
-    float f = min(1.0, a / SCREEN);
-    return vec2(uv.x, 1.0 - (1.0 - uv.y) * f);
-  }
+  ${cover}
   void main() {
     vec3 a = texture2D(uTexA, cover(vUv, uAspA)).rgb;
     vec3 b = texture2D(uTexB, cover(vUv, uAspB)).rgb;
@@ -315,8 +329,8 @@ const screenFragment = /* glsl */ `
     vec3 col = mix(a, b, m);
     float wiping = step(0.001, uSwap) * step(uSwap, 0.999);
     col += vec3(0.40, 0.83, 1.0) * exp(-pow((vUv.x - w) / 0.005, 2.0)) * wiping;
-    vec2 q = abs(vUv - 0.5) * vec2(SCREEN, 1.0);
-    vec2 hs = vec2(SCREEN, 1.0) * 0.5;
+    vec2 q = abs(vUv - 0.5) * vec2(uScreenAspect, 1.0);
+    vec2 hs = vec2(uScreenAspect, 1.0) * 0.5;
     float r = 0.035;
     float d = length(max(q - hs + r, 0.0)) - r;
     float corner = 1.0 - smoothstep(-0.004, 0.0, d);
@@ -493,8 +507,9 @@ function buildAmbientGeometry(count: number) {
   return geo;
 }
 
-function buildCloudGeometry(cols: number) {
-  const rows = Math.round(cols / SCREEN_ASPECT);
+function buildCloudGeometry(cols: number, screenAspect: number) {
+  const rows = Math.round(cols / screenAspect);
+  const SCREEN_H = SCREEN_W / screenAspect;
   const count = cols * rows;
   const screen = new Float32Array(count * 3);
   const uv = new Float32Array(count * 2);
@@ -631,6 +646,8 @@ export function startCloud({ canvas, root, layer, textures, logoSrc, buildIndex 
   };
   resize();
   const narrow = size.width < 768;
+  const screenAspect = narrow ? SCREEN_ASPECT_NARROW : SCREEN_ASPECT;
+  const FORM_HALF = formHalves(SCREEN_W / screenAspect);
   const pr = renderer.getPixelRatio();
 
   // The water: a coarse fluid grid over the viewport, square cells on screen,
@@ -676,7 +693,7 @@ export function startCloud({ canvas, root, layer, textures, logoSrc, buildIndex 
   const loadRest = () => textures.forEach((_, i) => i !== buildIndex && loadMap(i));
 
   const points = (() => {
-    const geo = buildCloudGeometry(narrow ? 120 : 180);
+    const geo = buildCloudGeometry(narrow ? 120 : 180, screenAspect);
     const mat = new THREE.ShaderMaterial({
       vertexShader: vertex,
       fragmentShader: fragment,
@@ -697,6 +714,9 @@ export function startCloud({ canvas, root, layer, textures, logoSrc, buildIndex 
         uFlowScale: { value: flowScale },
         uTexA: { value: maps[buildIndex] ?? maps[0] },
         uTexB: { value: maps[buildIndex] ?? maps[0] },
+        uAspA: { value: SCREEN_ASPECT },
+        uAspB: { value: SCREEN_ASPECT },
+        uScreenAspect: { value: screenAspect },
       },
     });
     const pts = new THREE.Points(geo, mat);
@@ -737,11 +757,12 @@ export function startCloud({ canvas, root, layer, textures, logoSrc, buildIndex 
         uTexB: { value: maps[buildIndex] ?? maps[0] },
         uAspA: { value: SCREEN_ASPECT },
         uAspB: { value: SCREEN_ASPECT },
+        uScreenAspect: { value: screenAspect },
         uSwap: { value: 0 },
         uOpacity: { value: 0 },
       },
     });
-    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(SCREEN_W, SCREEN_H), mat);
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(SCREEN_W, SCREEN_W / screenAspect), mat);
     mesh.visible = false;
     mesh.renderOrder = 1;
     return mesh;
@@ -850,6 +871,8 @@ export function startCloud({ canvas, root, layer, textures, logoSrc, buildIndex 
     }
     su.uAspA.value = aspectOf(su.uTexA.value as THREE.Texture);
     su.uAspB.value = aspectOf(su.uTexB.value as THREE.Texture);
+    u.uAspA.value = aspectOf(u.uTexA.value as THREE.Texture);
+    u.uAspB.value = aspectOf(u.uTexB.value as THREE.Texture);
 
     // Placement: each form is centred in the free area beside (or above) its
     // section's copy and scaled to fit it, for any viewport size.
