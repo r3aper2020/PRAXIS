@@ -1,5 +1,5 @@
 export const aboutParagraphs = [
-  'Organisations have more ideas than they can afford to build. Most of them die in a slide deck, or worse, survive long enough to consume a budget before anyone finds out whether they were any good.',
+  'Organizations have more ideas than they can afford to build. Most of them die in a slide deck, or worse, survive long enough to consume a budget before anyone finds out whether they were any good.',
   'Agencies are paid to build. Consultancies are paid to write documents. Praxis RPT is paid to show you the thing working, on realistic data, so that the people who have to decide can click through it instead of imagining it.',
   'We are experienced engineers who built software long before generative AI. We use AI-assisted tooling because it lets us answer business questions in days, and we keep engineers in charge because that is what makes the answers trustworthy.',
   'We work as a standing capability rather than a project vendor: transparent pricing, written scope and approval before every charge, whether you need one Sprint or an innovation function for a whole enterprise.',

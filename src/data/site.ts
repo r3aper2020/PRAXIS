@@ -20,9 +20,10 @@ export const site = {
 
 export const nav = [
   { label: 'Services', href: '/services' },
+  { label: 'Use Cases', href: '/use-cases' },
   { label: 'Pricing', href: '/pricing' },
   { label: 'How It Works', href: '/how-it-works' },
-  { label: 'Our Methodology', href: '/methodology' },
+  { label: 'Methodology', href: '/methodology' },
   { label: 'Showcase', href: '/showcase' },
   { label: 'About', href: '/about' },
 ];
@@ -33,7 +34,7 @@ export const footerColumns = [
     links: [
       { label: 'About', href: '/about' },
       { label: 'How It Works', href: '/how-it-works' },
-      { label: 'Our Methodology', href: '/methodology' },
+      { label: 'Methodology', href: '/methodology' },
       { label: 'Contact', href: '/contact' },
     ],
   },
@@ -49,6 +50,7 @@ export const footerColumns = [
   {
     title: 'Resources',
     links: [
+      { label: 'Use Cases', href: '/use-cases' },
       { label: 'Pricing', href: '/pricing' },
       { label: 'Showcase', href: '/showcase' },
       { label: 'FAQ', href: '/faq' },

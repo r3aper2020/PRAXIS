@@ -102,7 +102,7 @@ export default function PricingCalculator({ plans }: { plans: CalcPlan[] }) {
       </div>
 
       <p className="mt-6 text-xs text-muted-2">
-        Estimates assume additional hours are approved in advance. Embedded Innovation starts from $10,000 a month and is finalised in a custom agreement.
+        Estimates assume additional hours are approved in advance. Embedded Innovation starts from $10,000 a month and is finalized in a custom agreement.
       </p>
     </div>
   );

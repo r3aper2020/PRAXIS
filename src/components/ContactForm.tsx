@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { mountCalInline, type CalEmbed } from '../lib/cal-embed';
 import { intentFromUrl, setIntent, type Intent } from '../lib/contact-intent';
+import { useCaseLabels } from '../data/useCases';
 
 /**
  * The contact form for both journeys. "Tell us your idea" asks for a name, an
@@ -64,6 +65,8 @@ export default function ContactForm({
   const [booked, setBooked] = useState<{ startTime: string | null } | null>(null);
   // The showcase concept they came from, if any (?project=...). Sent with the inquiry as context.
   const [concept, setConcept] = useState<string | null>(null);
+  // The use case they came from (?usecase=...), e.g. "Product and engineering teams".
+  const [useCase, setUseCase] = useState<{ id: string; label: string } | null>(null);
   const hints = useRef<{ serviceInterest?: string; project?: string }>({});
   const renderedAt = useRef(Date.now());
   const submissionId = useRef<string | undefined>(undefined);
@@ -78,6 +81,8 @@ export default function ContactForm({
     const interest = q.get('interest') ?? '';
     const project = q.get('project') ?? '';
     if (INTERESTS[interest]) hints.current.serviceInterest = INTERESTS[interest];
+    const uc = q.get('usecase') ?? '';
+    if (useCaseLabels[uc]) setUseCase({ id: uc, label: useCaseLabels[uc] });
     if (/^[a-z0-9-]{1,80}$/.test(project)) {
       hints.current.project = project;
       const name = projectNames[project];
@@ -125,7 +130,7 @@ export default function ContactForm({
     if (!endpoint) {
       // No inquiry endpoint configured: prepare the email instead.
       const text = intent === 'idea' ? values.idea.trim() : values.topic.trim();
-      const body = [`Name: ${values.name.trim()}`, `Email: ${values.email.trim()}`, values.company.trim() ? `Company: ${values.company.trim()}` : '', concept ? `Showcase concept: ${concept}` : '', '', text]
+      const body = [`Name: ${values.name.trim()}`, `Email: ${values.email.trim()}`, values.company.trim() ? `Company: ${values.company.trim()}` : '', concept ? `Showcase concept: ${concept}` : '', useCase ? `Use case: ${useCase.label}` : '', '', text]
         .filter((l, i, all) => l !== '' || (i > 0 && all[i - 1] !== ''))
         .join('\n');
       const subject = intent === 'call' ? `Discovery call request from ${values.name.trim()}` : `An idea from ${values.name.trim()}`;
@@ -149,6 +154,7 @@ export default function ContactForm({
           idea: intent === 'idea' ? values.idea.trim() : values.topic.trim(),
           serviceInterest: hints.current.serviceInterest,
           project: hints.current.project,
+          useCase: useCase?.id,
           submissionId: submissionId.current,
           website_confirm: honeypot.current?.value ?? '',
           renderedAt: renderedAt.current,
@@ -308,6 +314,14 @@ export default function ContactForm({
   });
   const Err = ({ k }: { k: Field }) => (errors[k] ? <p id={`${k}-error`} className="error-text">{errors[k]}</p> : null);
   const isCall = intent === 'call';
+  const useCaseNote = useCase && (
+    <p className="text-sm text-muted">
+      For <span className="text-white">{useCase.label.toLowerCase()}</span>.{' '}
+      <button type="button" className="link" onClick={() => setUseCase(null)}>
+        Remove
+      </button>
+    </p>
+  );
   const conceptNote = concept && (
     <p className="text-sm text-muted">
       About the <span className="text-white">{concept}</span> concept from our showcase.{' '}
@@ -341,6 +355,7 @@ export default function ContactForm({
         </div>
       )}
 
+      {useCaseNote}
       {conceptNote}
       <div className="grid gap-5 sm:grid-cols-2">
         <div className="field">

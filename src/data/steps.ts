@@ -53,7 +53,7 @@ export const statuses = [
   { name: 'Submitted', text: 'Your idea has arrived and is in the queue for review.' },
   { name: 'Under review', text: 'We are reading it and preparing questions or a scope.' },
   { name: 'Awaiting scope approval', text: 'Written requirements are ready for you to approve.' },
-  { name: 'Approved', text: 'You have signed off and the work is authorised.' },
+  { name: 'Approved', text: 'You have signed off and the work is authorized.' },
   { name: 'Queued', text: 'Scheduled and waiting for an engineer to start.' },
   { name: 'In development', text: 'Being built; progress notes appear here.' },
   { name: 'Ready for review', text: 'A link is available for you to try the prototype.' },

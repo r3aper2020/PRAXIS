@@ -92,7 +92,7 @@ const SEED: Seed[] = [
   ['Monthly cleaning supplies order', 'purchasing', 'Main plant', 'low', 'resolved', 'Dana Whitcomb', 20, 300, null, 'Standing monthly order for cleaning supplies.', true],
   ['Leak in quality lab ceiling tile', 'facilities', 'Quality lab', 'high', 'in_progress', 'Hannah Kim', 2, 8, -1, 'Water staining on two ceiling tiles above the measuring bench. Equipment has been moved for now.', true],
   ['Ergonomic assessment for packing benches', 'safety', 'Shipping dock', 'normal', 'waiting', 'Andre Wallace', 11, 140, -2, 'Several packers report shoulder strain. Requesting an ergonomic assessment of bench heights.', true],
-  ['Software licence renewal: CAD seats', 'purchasing', 'Office building', 'high', 'new', 'Priya Natarajan', 1, 12, 4, 'Two CAD seats expire next week. Engineering needs both renewed.', false],
+  ['Software license renewal: CAD seats', 'purchasing', 'Office building', 'high', 'new', 'Priya Natarajan', 1, 12, 4, 'Two CAD seats expire next week. Engineering needs both renewed.', false],
   ['Wi-Fi dead spot by receiving', 'it', 'North warehouse', 'normal', 'in_progress', 'Nadia Petrova', 4, 28, -3, 'Scanners drop connection between receiving doors 1 and 2.', true],
 ];
 

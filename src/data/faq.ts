@@ -30,7 +30,7 @@ export const faqGroups: FaqGroup[] = [
     items: [
       {
         q: 'What does a Sprint include?',
-        a: 'One defined concept and its core functionality, built as an interactive prototype on synthetic data; one minor revision cycle; a demo walkthrough; and 30 days of hosting with a shareable link. Pricing starts at $995 and delivery is targeted at 3–5 business days after sign-off.',
+        a: 'One defined concept and its core functionality, built as an interactive prototype on synthetic data; one minor revision cycle; a demo walkthrough; and 30 days of hosting with a shareable link. Pricing starts at $995, and an appropriately scoped Sprint is typically delivered in 3–5 business days after scope approval.',
       },
       {
         q: 'When do I pay?',
@@ -50,7 +50,7 @@ export const faqGroups: FaqGroup[] = [
       },
       {
         q: 'Can I cancel a partnership?',
-        a: "Yes. Partnerships run month-to-month and can be cancelled with 30 days' notice. There are no long-term contracts.",
+        a: "Yes. Partnerships run month-to-month and can be canceled with 30 days' notice. There are no long-term contracts.",
       },
     ],
   },
@@ -71,7 +71,7 @@ export const faqGroups: FaqGroup[] = [
         a: 'Concepts are treated as confidential from the first message, and we are happy to sign a mutual NDA before discovery. Prototypes use synthetic data, are hosted behind unguessable links and are taken offline after their hosting period unless you ask otherwise.',
       },
       {
-        q: 'Can several people from my organisation use the portal?',
+        q: 'Can several people from my organization use the portal?',
         a: 'Yes. A partnership can have several users who submit requests, review requirements and try prototypes. Approvals and spending authority can be limited to named people.',
       },
     ],

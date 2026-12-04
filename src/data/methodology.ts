@@ -36,7 +36,7 @@ export const topics = [
     headline: 'Engineers before AI.',
     paragraphs: [
       'The people building your prototype were shipping software long before generative AI existed. They have designed systems, run production incidents and inherited other people’s codebases. That experience is what decides whether a prototype is a believable demonstration or a fragile demo.',
-      'We use AI to speed up decisions engineers make, not to replace the judgement behind them. Every prototype starts with a human reading your requirements and sketching an architecture that will survive the questions your stakeholders ask.',
+      'We use AI to speed up decisions engineers make, not to replace the judgment behind them. Every prototype starts with a human reading your requirements and sketching an architecture that will survive the questions your stakeholders ask.',
     ],
   },
   {

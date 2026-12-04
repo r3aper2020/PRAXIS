@@ -102,9 +102,9 @@ export const projects: Project[] = [
     problem:
       'Operations teams coordinate missions, vehicles, people and supplies across spreadsheets, radio logs and separate systems. Leadership sees the state of things hours late, and small shortages become large problems before anyone connects them to a mission.',
     prototype:
-      'Hyperion Ops demonstrates an operations overview with live readiness figures, a mission timeline with task phases, an asset register with utilisation, and a logistics view that links inventory levels to forecasted demand. Every figure is synthetic, but every screen behaves like the real tool would.',
+      'Hyperion Ops demonstrates an operations overview with live readiness figures, a mission timeline with task phases, an asset register with utilization, and a logistics view that links inventory levels to forecasted demand. Every figure is synthetic, but every screen behaves like the real tool would.',
     screens: 'Operations overview, mission detail with timeline, asset register, logistics inventory and supply trend.',
-    capabilities: ['Mission planning and timeline tracking', 'Asset status and utilisation', 'Personnel availability', 'Inventory, reorder levels and supply forecasting', 'Map-based activity view'],
+    capabilities: ['Mission planning and timeline tracking', 'Asset status and utilization', 'Personnel availability', 'Inventory, reorder levels and supply forecasting', 'Map-based activity view'],
     tags: ['Dashboard', 'Logistics', 'Resource planning', 'Mapping'],
     image: hyperion,
     validates: [
@@ -129,7 +129,7 @@ export const projects: Project[] = [
     prototype:
       'FieldPilot shows a dispatcher’s day: a job board, technician schedules, drag-to-assign dispatch, job detail with checklists and photos, and a revenue summary. It demonstrates the complete loop from request to completed, invoiced job on synthetic customers and routes.',
     screens: 'Dispatch board, technician schedule, job detail and customer invoice summary.',
-    capabilities: ['Job intake and scheduling', 'Technician dispatch and availability', 'Job checklists and status updates', 'Customer and invoice records', 'Revenue and utilisation reporting'],
+    capabilities: ['Job intake and scheduling', 'Technician dispatch and availability', 'Job checklists and status updates', 'Customer and invoice records', 'Revenue and utilization reporting'],
     tags: ['SaaS', 'Scheduling', 'Dispatch', 'Invoicing'],
     image: fieldpilot,
     validates: [
@@ -198,18 +198,18 @@ export const projects: Project[] = [
     kind: 'Research and data tooling prototype',
     tagline: 'Computer vision and dataset intelligence platform',
     summary:
-      'A workbench for managing image datasets, labelling progress and model runs, built to show a research team how their tooling could look as one product.',
+      'A workbench for managing image datasets, labeling progress and model runs, built to show a research team how their tooling could look as one product.',
     problem:
-      'Computer vision teams track datasets, annotation progress and experiment results across notebooks, shared drives and chat. Nobody can say quickly which dataset version trained which model, or where labelling is falling behind.',
+      'Computer vision teams track datasets, annotation progress and experiment results across notebooks, shared drives and chat. Nobody can say quickly which dataset version trained which model, or where labeling is falling behind.',
     prototype:
-      'VisionForge demonstrates a dataset catalogue with versions and class balance, an annotation progress view, an experiment tracker comparing model runs, and a sample explorer. Images and metrics are synthetic; the workflows are the point.',
-    screens: 'Dataset catalogue, annotation progress, experiment comparison and sample explorer.',
+      'VisionForge demonstrates a dataset catalog with versions and class balance, an annotation progress view, an experiment tracker comparing model runs, and a sample explorer. Images and metrics are synthetic; the workflows are the point.',
+    screens: 'Dataset catalog, annotation progress, experiment comparison and sample explorer.',
     capabilities: ['Dataset versioning and class distribution', 'Annotation workflow tracking', 'Experiment and model-run comparison', 'Sample browsing and filtering', 'Team activity overview'],
     tags: ['AI/ML', 'Data tooling', 'Research', 'Analytics'],
     image: visionforge,
     validates: [
       'Whether researchers can trace which dataset version trained which model',
-      'Whether annotation progress is visible enough to manage labelling work',
+      'Whether annotation progress is visible enough to manage labeling work',
       'Which views belong in an internal tool, and which in an existing ML platform',
     ],
     decision: 'Whether to build the tooling in-house, extend an existing platform, or keep working as today.',
