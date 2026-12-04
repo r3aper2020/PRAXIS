@@ -1,7 +1,7 @@
 /**
  * The public How It Works story: four steps, what a Sprint delivers, the
- * client workspace and a focused FAQ. Every statement here mirrors how the
- * platform actually works (Rapid-Prototype-App) and the terms page:
+ * client workspace and a focused FAQ. Every statement here must match the
+ * terms page and how Praxis actually works:
  * - the team writes a plan; the customer reviews, asks for changes or signs it
  *   off in the client workspace (their account is created when the plan is sent);
  * - a Sprint is paid at sign-off and building starts once it is paid; partnership
@@ -124,7 +124,7 @@ export const deliverables = {
   ],
 };
 
-/** What customers can do in the client workspace (as implemented in the platform's portal). */
+/** What customers can do in the client workspace. */
 export const workspace = [
   'Review your plan, ask for changes and approve it',
   'Message the engineering team, with screenshots, files and short videos',

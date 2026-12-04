@@ -1,7 +1,6 @@
 /**
  * Shared JSON-LD builders. Everything here must match what the page shows:
- * prices come from data/plans.ts (which mirrors the platform's billing
- * configuration), and nothing is added that the site does not state.
+ * prices come from data/plans.ts, and nothing is added that the site does not state.
  */
 import { site } from '../data/site';
 import { plans, type Plan } from '../data/plans';

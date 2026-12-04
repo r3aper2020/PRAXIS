@@ -1,8 +1,8 @@
 /**
  * The About page: why Praxis exists, what we believe, how engineers stay
  * accountable, how we differ, and the practices customers can rely on.
- * Every practice here is backed by the terms, privacy policy, FAQ or the
- * platform's actual workflow. Do not add history, team size, credentials,
+ * Every practice here is backed by the terms, privacy policy, FAQ or how
+ * Praxis actually works. Do not add history, team size, credentials,
  * certifications, customers or statistics unless the company has supplied
  * and approved them.
  */
@@ -51,7 +51,7 @@ export const judgment = [
   'Knowing what a prototype needs, and what only production would',
 ];
 
-/** What working with an engineering-led company is like (supported by the platform's workflow). */
+/** What working with an engineering-led company is like (supported by how Praxis actually works). */
 export const workingWithUs = [
   'Practical technical conversations, not a sales script',
   'A scope you shape with us and approve in writing',
@@ -84,7 +84,7 @@ export const comparisons = [
   },
 ];
 
-/** Practices customers can rely on, each backed by the terms, privacy policy, FAQ or platform workflow. */
+/** Practices customers can rely on, each backed by the terms, privacy policy or FAQ. */
 export const practices = [
   {
     title: 'Clear scope before development',

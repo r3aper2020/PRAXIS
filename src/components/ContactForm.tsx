@@ -7,27 +7,23 @@ import { useCaseLabels } from '../data/useCases';
 /**
  * The contact form for both journeys. "Tell us your idea" asks for a name, an
  * email and a few words; the discovery call asks for a name and an email, then
- * shows the calendar. Both post to the platform's inquiry endpoint (the same
- * lead pipeline engineers already work from). Without an endpoint the form
- * prepares an email instead, and the call is a request, not a booking.
+ * shows the Cal.com calendar (PUBLIC_CAL_LINK) with those details prefilled.
+ * Both are sent to the site's own inquiry endpoint (PUBLIC_INQUIRY_ENDPOINT,
+ * a Cloud Function), which stores them for the admin page and emails a
+ * confirmation. Without an endpoint, or if sending fails, the visitor can send
+ * the same thing as an email draft instead.
  */
 
 type Values = { name: string; email: string; company: string; idea: string; topic: string; consent: boolean };
 type Field = keyof Values;
-type Result = { leadId: string; firstName: string; bookingUrl: string | null; viaEmail: boolean; intent: Intent };
+type Result = { id: string | null; firstName: string; viaEmail: boolean; confirmation: boolean; intent: Intent };
 
 const MIN_IDEA = 20;
 const MAX_TEXT = 4000;
 const TIMEOUT_MS = 15000;
-const INTERESTS: Record<string, string> = {
-  sprint: 'prototype_sprint',
-  partner: 'innovation_partner',
-  lab: 'innovation_lab',
-  embedded: 'embedded_innovation',
-};
+const newId = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : undefined);
 const empty: Values = { name: '', email: '', company: '', idea: '', topic: '', consent: false };
 const LABELS: Record<Field, string> = { name: 'Name', email: 'Email', company: 'Company', idea: 'Your idea', topic: 'Topic', consent: 'Consent' };
-const newId = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : undefined);
 
 function validate(v: Values, intent: Intent): Partial<Record<Field, string>> {
   const e: Partial<Record<Field, string>> = {};
@@ -46,11 +42,13 @@ function validate(v: Values, intent: Intent): Partial<Record<Field, string>> {
 
 export default function ContactForm({
   endpoint,
+  calLink,
   email,
   callLabel,
   projectNames,
 }: {
   endpoint?: string;
+  calLink?: string;
   email: string;
   callLabel: string;
   projectNames: Record<string, string>;
@@ -59,19 +57,19 @@ export default function ContactForm({
   const [values, setValues] = useState<Values>(empty);
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
   const [submitted, setSubmitted] = useState(false);
+  const [result, setResult] = useState<Result | null>(null);
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
-  const [result, setResult] = useState<Result | null>(null);
   const [showCalendar, setShowCalendar] = useState(false);
   const [booked, setBooked] = useState<{ startTime: string | null } | null>(null);
   // The showcase concept they came from, if any (?project=...). Sent with the inquiry as context.
   const [concept, setConcept] = useState<string | null>(null);
   // The use case they came from (?usecase=...), e.g. "Product and engineering teams".
   const [useCase, setUseCase] = useState<{ id: string; label: string } | null>(null);
-  const hints = useRef<{ serviceInterest?: string; project?: string }>({});
+  const honeypot = useRef<HTMLInputElement>(null);
+  const source = useRef<{ project?: string; interest?: string }>({});
   const renderedAt = useRef(Date.now());
   const submissionId = useRef<string | undefined>(undefined);
-  const honeypot = useRef<HTMLInputElement>(null);
   const summaryRef = useRef<HTMLDivElement>(null);
   const topRef = useRef<HTMLDivElement>(null);
 
@@ -81,11 +79,11 @@ export default function ContactForm({
     const q = new URLSearchParams(window.location.search);
     const interest = q.get('interest') ?? '';
     const project = q.get('project') ?? '';
-    if (INTERESTS[interest]) hints.current.serviceInterest = INTERESTS[interest];
+    if (/^[a-z0-9-]{1,80}$/.test(interest)) source.current.interest = interest;
     const uc = q.get('usecase') ?? '';
     if (useCaseLabels[uc]) setUseCase({ id: uc, label: useCaseLabels[uc] });
     if (/^[a-z0-9-]{1,80}$/.test(project)) {
-      hints.current.project = project;
+      source.current.project = project;
       const name = projectNames[project];
       if (name) setConcept(name);
       if (name && interest === 'walkthrough') setValues((v) => ({ ...v, topic: `I would like a walkthrough of the ${name} prototype.` }));
@@ -111,6 +109,21 @@ export default function ContactForm({
     if (submitted) setErrors(validate(next, intent));
   };
 
+  /** Opens an email draft with everything they typed: the fallback when nothing can be sent. */
+  const sendByEmail = () => {
+    const firstName = values.name.trim().split(/\s+/)[0];
+    const text = intent === 'idea' ? values.idea.trim() : values.topic.trim();
+    const body = [`Name: ${values.name.trim()}`, `Email: ${values.email.trim()}`, values.company.trim() ? `Company: ${values.company.trim()}` : '', ...context(), '', text]
+      .filter((l, i, all) => l !== '' || (i > 0 && all[i - 1] !== ''))
+      .join('\n');
+    const subject = intent === 'call' ? `Discovery call request from ${values.name.trim()}` : `An idea from ${values.name.trim()}`;
+    window.location.href = `mailto:${email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+    // Only that an email draft was opened: whether it is sent is unknown.
+    track('Email Draft Opened', { journey: intent });
+    setSendError(null);
+    setResult({ id: null, firstName, viaEmail: true, confirmation: false, intent });
+  };
+
   const onSubmit = async (ev: { preventDefault(): void }) => {
     ev.preventDefault();
     if (sending) return;
@@ -123,23 +136,18 @@ export default function ContactForm({
       return;
     }
     const firstName = values.name.trim().split(/\s+/)[0];
-    // A filled hidden field means a robot: thank it and send nothing.
+    // A filled hidden field means a robot: thank it and do nothing.
     if (honeypot.current?.value) {
-      setResult({ leadId: 'ok', firstName, bookingUrl: null, viaEmail: false, intent });
+      setResult({ id: null, firstName, viaEmail: false, confirmation: false, intent });
       return;
     }
 
     if (!endpoint) {
-      // No inquiry endpoint configured: prepare the email instead.
-      const text = intent === 'idea' ? values.idea.trim() : values.topic.trim();
-      const body = [`Name: ${values.name.trim()}`, `Email: ${values.email.trim()}`, values.company.trim() ? `Company: ${values.company.trim()}` : '', concept ? `Showcase concept: ${concept}` : '', useCase ? `Use case: ${useCase.label}` : '', '', text]
-        .filter((l, i, all) => l !== '' || (i > 0 && all[i - 1] !== ''))
-        .join('\n');
-      const subject = intent === 'call' ? `Discovery call request from ${values.name.trim()}` : `An idea from ${values.name.trim()}`;
-      window.location.href = `mailto:${email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-      // Only that an email draft was opened: whether it is sent is unknown.
-      track('Email Draft Opened', { journey: intent });
-      setResult({ leadId: 'email', firstName, bookingUrl: null, viaEmail: true, intent });
+      // No endpoint: a call goes straight to the calendar, an idea by email.
+      if (intent === 'call' && calLink) {
+        setResult({ id: null, firstName, viaEmail: false, confirmation: false, intent });
+        setShowCalendar(true);
+      } else sendByEmail();
       return;
     }
 
@@ -155,31 +163,31 @@ export default function ContactForm({
           name: values.name.trim(),
           email: values.email.trim(),
           company: values.company.trim(),
-          idea: intent === 'idea' ? values.idea.trim() : values.topic.trim(),
-          serviceInterest: hints.current.serviceInterest,
-          project: hints.current.project,
+          message: intent === 'idea' ? values.idea.trim() : values.topic.trim(),
+          project: concept ? source.current.project : undefined,
+          interest: source.current.interest,
           useCase: useCase?.id,
           submissionId: submissionId.current,
-          website_confirm: honeypot.current?.value ?? '',
+          website: honeypot.current?.value ?? '',
           renderedAt: renderedAt.current,
-          consent: true,
+          consent: values.consent,
         }),
         signal: controller.signal,
       });
       const data = (await res.json().catch(() => null)) as
-        | { status?: string; message?: string; leadId?: string; firstName?: string; bookingUrl?: string | null; fieldErrors?: Record<string, string[]> }
+        | { status?: string; message?: string; id?: string | null; firstName?: string; confirmation?: boolean; fieldErrors?: Record<string, string> }
         | null;
       if (res.ok && data?.status === 'success') {
         track('Inquiry Submitted', { journey: intent });
-        setResult({ leadId: data.leadId ?? '', firstName: data.firstName || firstName, bookingUrl: data.bookingUrl ?? null, viaEmail: false, intent });
+        setResult({ id: data.id ?? null, firstName: data.firstName || firstName, viaEmail: false, confirmation: !!data.confirmation, intent });
         setShowCalendar(intent === 'call');
         return;
       }
       if (data?.fieldErrors) {
         const fe: Partial<Record<Field, string>> = {};
-        for (const [k, msgs] of Object.entries(data.fieldErrors)) {
-          const field = (k === 'idea' ? (intent === 'idea' ? 'idea' : 'topic') : k) as Field;
-          if (field in LABELS && msgs?.[0]) fe[field] = msgs[0];
+        for (const [k, msg] of Object.entries(data.fieldErrors)) {
+          const field = (k === 'message' ? (intent === 'idea' ? 'idea' : 'topic') : k) as Field;
+          if (field in LABELS && msg) fe[field] = msg;
         }
         if (Object.keys(fe).length) {
           setErrors(fe);
@@ -187,14 +195,37 @@ export default function ContactForm({
           return;
         }
       }
-      setSendError(data?.message ?? 'Something went wrong sending this. Please try again in a moment.');
+      setSendError(data?.message ?? 'Something went wrong sending this.');
     } catch {
-      setSendError('We could not reach our server. Please check your connection and try again.');
+      setSendError('We could not reach our server.');
     } finally {
       clearTimeout(timer);
       setSending(false);
     }
   };
+
+  /** Where they came from on the site, for the email or the booking notes. */
+  const context = () => [concept ? `Showcase concept: ${concept}` : '', useCase ? `Use case: ${useCase.label}` : ''].filter(Boolean);
+
+  /** The Cal.com link with their details prefilled (Cal.com reads name, email and notes from it). */
+  const bookingUrl = useMemo(() => {
+    if (!calLink) return null;
+    try {
+      const url = new URL(calLink);
+      url.searchParams.set('name', values.name.trim());
+      // Lets the booking webhook attach the call to this inquiry.
+      if (result?.id) url.searchParams.set('metadata[inquiryId]', result.id);
+      url.searchParams.set('email', values.email.trim());
+      const notes = [values.company.trim() ? `Company: ${values.company.trim()}` : '', ...context(), values.topic.trim() || values.idea.trim()]
+        .filter(Boolean)
+        .join('\n');
+      if (notes) url.searchParams.set('notes', notes.slice(0, 1500));
+      return url.toString();
+    } catch {
+      return null;
+    }
+    // Only rebuilt once they have sent the form, so typing never reloads the calendar.
+  }, [calLink, result]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const reset = () => {
     setValues((v) => ({ ...empty, name: v.name, email: v.email, company: v.company }));
@@ -216,7 +247,7 @@ export default function ContactForm({
 
   if (result) {
     const first = result.firstName;
-    const calendarAvailable = !result.viaEmail && !!result.bookingUrl;
+    const calendarAvailable = !!bookingUrl;
 
     if (booked) {
       const when = booked.startTime
@@ -240,13 +271,13 @@ export default function ContactForm({
     if (result.intent === 'call' && calendarAvailable && showCalendar) {
       return (
         <div ref={topRef} className="scroll-mt-28" role="status" aria-live="polite">
-          <p className="label">Request received</p>
+          <p className="label">Free 30-minute call</p>
           <h2 className="mt-3 text-2xl sm:text-3xl">Pick a time that suits you, {first}.</h2>
           <p className="mt-3 text-muted">
-            Choose any 30-minute slot below and the invite goes straight to your email. If none of these times work, reply to the confirmation email we
-            just sent and we will find one together.
+            Choose any 30-minute slot below and the invite goes straight to your email. If none of these times work, email{' '}
+            <a href={`mailto:${email}`} className="link">{email}</a> and we will find one together.
           </p>
-          <CalendarStep bookingUrl={result.bookingUrl!} onBooked={onBooked} />
+          <CalendarStep bookingUrl={bookingUrl!} onBooked={onBooked} />
         </div>
       );
     }
@@ -266,12 +297,16 @@ export default function ContactForm({
           ) : result.intent === 'call' ? (
             <>
               <h2 className="mt-3 text-2xl">Thanks, {first}. Your request is in.</h2>
-              <p className="mt-3 text-muted">We will email you to arrange a time for the call. A confirmation is on its way to your inbox.</p>
+              <p className="mt-3 text-muted">
+                We will email you to arrange a time for the call.{result.confirmation ? ' A confirmation is on its way to your inbox.' : ''}
+              </p>
             </>
           ) : (
             <>
               <h2 className="mt-3 text-2xl">Thanks, {first}. We have your idea.</h2>
-              <p className="mt-3 text-muted">A confirmation is on its way to your inbox. Here is what happens next:</p>
+              <p className="mt-3 text-muted">
+                {result.confirmation ? 'A confirmation is on its way to your inbox. ' : ''}Here is what happens next:
+              </p>
             </>
           )}
           {result.intent === 'idea' && (
@@ -304,7 +339,7 @@ export default function ContactForm({
           <div className="mt-8">
             <h2 className="text-xl">Pick a time for a free 30-minute call.</h2>
             <p className="mt-2 text-sm text-muted">Optional. We will reply about your idea either way.</p>
-            <CalendarStep bookingUrl={result.bookingUrl!} onBooked={onBooked} />
+            <CalendarStep bookingUrl={bookingUrl!} onBooked={onBooked} />
           </div>
         )}
       </div>
@@ -336,16 +371,13 @@ export default function ContactForm({
       <button
         type="button"
         className="link"
-        onClick={() => {
-          setConcept(null);
-          hints.current.project = undefined;
-        }}
+        onClick={() => setConcept(null)}
       >
         Remove
       </button>
     </p>
   );
-  const submitLabel = isCall ? (endpoint ? 'Continue to pick a time' : callLabel) : 'Submit your idea';
+  const submitLabel = isCall ? (calLink ? 'Continue to pick a time' : callLabel) : 'Submit your idea';
 
   return (
     <form onSubmit={onSubmit} noValidate className="grid gap-6" aria-label={isCall ? callLabel : 'Tell us your idea'}>
@@ -442,9 +474,13 @@ export default function ContactForm({
       </div>
 
       {sendError && (
-        <p className="rounded-lg border border-red-400/40 bg-red-400/10 p-3 text-sm text-red-200" role="alert">
-          {sendError} You can also email <a href={`mailto:${email}`} className="underline">{email}</a>.
-        </p>
+        <div className="rounded-lg border border-red-400/40 bg-red-400/10 p-3 text-sm text-red-200" role="alert">
+          {sendError} Please try again in a moment, or{' '}
+          <button type="button" className="underline underline-offset-2" onClick={sendByEmail}>
+            send it by email instead
+          </button>
+          .
+        </div>
       )}
 
       <div className="grid gap-4">
@@ -476,7 +512,7 @@ export default function ContactForm({
   );
 }
 
-/** The Cal.com calendar for the discovery call, attached to this inquiry. */
+/** The Cal.com calendar for the discovery call, with their details prefilled. */
 function CalendarStep({ bookingUrl, onBooked }: { bookingUrl: string; onBooked: (startTime: string | null) => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const [failed, setFailed] = useState(false);

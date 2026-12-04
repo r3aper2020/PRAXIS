@@ -1,10 +1,8 @@
 /**
  * Cal.com's inline embed, loaded the way Cal.com's own snippet does (no npm
- * package). The platform hands back a booking link with the visitor's name,
- * email and inquiry id already in its query string; those are passed to the
- * calendar as prefill, so the booking attaches to their inquiry through the
- * platform's Cal.com webhook. `onBooked` fires only when Cal.com reports that
- * a time was actually booked.
+ * package). The booking link's query string (the visitor's name, email and
+ * notes from the contact form) is passed to the calendar as prefill.
+ * `onBooked` fires only when Cal.com reports that a time was actually booked.
  */
 
 type CalFn = ((...args: unknown[]) => void) & { loaded?: boolean; ns?: Record<string, CalFn>; q?: unknown[] };

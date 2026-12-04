@@ -1,0 +1,54 @@
+rules_version = '2';
+
+// Inquiries are written only by Cloud Functions (the Admin SDK bypasses these
+// rules). Visitors can never read or write the database directly. Admins sign
+// in with Google on /admin; an account is an admin when admins/{email} exists.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+    function isAdmin() {
+      return signedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.token.email.lower()));
+    }
+    function validStatus(s) {
+      return s in ['new', 'contacted', 'call-booked', 'scoping', 'won', 'lost', 'archived'];
+    }
+
+    // Each admin can read their own entry (to know they have access) and switch
+    // their own email alerts on or off. Admins are added in the Firebase console.
+    match /admins/{email} {
+      allow read: if signedIn() && request.auth.token.email.lower() == email;
+      allow update: if signedIn() && request.auth.token.email.lower() == email
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['notify'])
+        && request.resource.data.notify is bool;
+    }
+
+    match /inquiries/{id} {
+      allow read, delete: if isAdmin();
+      // Admins change the pipeline status and nothing else; the contact's own
+      // words stay exactly as they were sent.
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
+        && validStatus(request.resource.data.status)
+        && request.resource.data.updatedAt == request.time;
+
+      match /activity/{entry} {
+        allow read, delete: if isAdmin();
+        allow create: if isAdmin()
+          && request.resource.data.keys().hasOnly(['type', 'text', 'by', 'at', 'status'])
+          && request.resource.data.type in ['note', 'status']
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 5000
+          && request.resource.data.by == request.auth.token.email
+          && request.resource.data.at == request.time;
+      }
+    }
+
+    // Everything else (rate limits, processed Cal.com events) is server-only.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

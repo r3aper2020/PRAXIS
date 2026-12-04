@@ -35,7 +35,7 @@ All copy that is likely to change lives in `src/data/`:
 | File | What it holds |
 | --- | --- |
 | `site.ts` | Name, tagline, contact email, nav and footer links |
-| `plans.ts` | The four engagements: positioning, prices, inclusions, capacity, how partnership capacity works. Prices must match the platform's `src/config/pricing.ts` |
+| `plans.ts` | The four engagements: positioning, prices, inclusions, capacity, how partnership capacity works. Prices also feed the pricing calculator and the structured data |
 | `showcase.ts` | The eight showcase projects (images in `src/assets/showcase/`) |
 | `faq.ts` | The FAQ page's questions, grouped |
 | `process.ts` | How It Works: the four steps, Sprint deliverables, client workspace, focused FAQ |
@@ -52,18 +52,48 @@ are in `public/` too.
 ## Contact page and inquiries
 
 `/contact` offers two ways in: **Tell us your idea** (name, email, the idea;
-company optional) and a **discovery call** (`/contact?intent=call`). Both post
-JSON to the platform's public endpoint, `POST /api/inquiries` in the
-Rapid-Prototype-App, which stores them as ordinary leads in the engineering
-workspace (marked as an idea or a call request), sends the existing emails and
-returns the Cal.com booking link for the call journey. There is no separate
-inquiry store in this repo.
+company optional) and a **discovery call** (`/contact?intent=call`).
 
-Copy `.env.example` to `.env` and set `PUBLIC_CONTACT_ENDPOINT` to that
-endpoint; on the platform, add this site's origin to `INQUIRY_ALLOWED_ORIGINS`.
-Without the endpoint the form prepares an email to `contact@praxis-rpt.com`
-instead, and every call CTA reads "Request a discovery call" rather than
-"Book". Values are baked in at build time, so rebuild after changing them.
+- Both are sent to `/api/inquiry` (`PUBLIC_INQUIRY_ENDPOINT`), a Cloud Function
+  in `functions/` that validates the inquiry, stores it in Firestore and emails
+  a confirmation to the visitor and an alert to admins (through Resend).
+- The call journey then shows the Cal.com calendar (`PUBLIC_CAL_LINK`, the
+  public booking link) with the visitor's details and inquiry id prefilled.
+  Cal.com's webhook (`/api/cal-webhook`) attaches each booking, reschedule and
+  cancellation to its inquiry.
+- Without an endpoint, or if sending fails, the visitor can send the same thing
+  as an email draft to `contact@praxis-rpt.com`. Without a Cal.com link, call
+  CTAs read "Request a discovery call".
+
+Values are baked in at build time, so rebuild after changing them. Only public
+values belong in `.env`; secrets (the Resend API key, the Cal.com webhook
+secret) live in Google Secret Manager and are read by the functions.
+
+## Inquiries admin
+
+`/admin` (not linked, noindex, out of the sitemap) is the private inbox for
+inquiries: search, filter by status, read each inquiry with where it came from
+and its booking, change its status, keep private notes, reply by email, and
+delete it on request. Sign-in is with Google; an account is an admin when a
+document `admins/{email}` (lowercase email) exists in Firestore. New-inquiry
+alerts go to `ALERT_EMAILS` in `functions/.env.praxis-rpt` (contact@praxis-rpt.com),
+plus any admin with `notify: true` on their document (the "Also email me new
+inquiries" checkbox in the admin header). `firestore.rules` is the real access control:
+visitors cannot read or write the database at all.
+
+### Test locally with the emulators
+
+```bash
+PUBLIC_INQUIRY_ENDPOINT=/api/inquiry PUBLIC_FIREBASE_EMULATORS=true npm run build
+(cd functions && npm install && npm run build && npm test)
+npx firebase-tools emulators:start --project demo-praxis-rpt
+```
+
+The site is then at http://localhost:5050 and the emulator UI at
+http://localhost:4000. The `demo-` project never touches the real one; emails
+are logged, not sent (`functions/.secret.local` holds `RESEND_API_KEY=unset`).
+Add an admin in the emulator UI (collection `admins`, document id
+`admin@example.test`), then use the emulator-only sign-in on `/admin`.
 
 ## Site address
 
@@ -77,13 +107,12 @@ and structured data. It defaults to `https://praxis-rpt.web.app`. Switch it to
 
 Cookie-free, Plausible-compatible analytics live in `src/lib/analytics.ts`.
 They are off, and no script loads, unless `PUBLIC_ANALYTICS_DOMAIN` is set.
-The events are CTA Click, Inquiry Started, Inquiry Submitted (only on the
-platform's confirmed success), Email Draft Opened, Booking Calendar Shown,
+The events are CTA Click, Inquiry Started, Email Draft Opened, Booking Calendar Shown,
 Discovery Call Booked (only when Cal.com reports a booking), Calculator Used
 and Demo Opened. Never add personal data (names, emails, company names, idea
 text) to an event.
 
-Launch steps for production inquiries, the branded domain and analytics are in
+Launch steps for the inquiry backend, the branded domain and analytics are in
 [LAUNCH.md](LAUNCH.md).
 
 ## Deploy to Firebase Hosting
@@ -99,7 +128,8 @@ Then on every release:
 
 ```bash
 npm run build
-firebase deploy --only hosting
+firebase deploy --only hosting                       # site only
+firebase deploy --only hosting,functions,firestore   # when functions/ or the rules change
 ```
 
 `firebase.json` serves `dist/` with clean URLs (`/services`, not

@@ -1,7 +1,6 @@
 /**
  * Engagements and their commercial facts. Prices, capacity and rates must
- * match the platform's billing configuration (Rapid-Prototype-App
- * src/config/pricing.ts) and the terms page; only the positioning is ours.
+ * match the terms page and what Praxis actually charges.
  * Benefits are phrased from the existing service definitions, never added to
  * them. Capacity is stated as service hours, which (per the terms) include
  * discovery, meetings, planning, development, testing, revisions and
@@ -147,8 +146,7 @@ export const sprintPlan = plans[0];
 export const partnershipPlans = plans.slice(1);
 
 /**
- * How partnership capacity works, from the terms and the platform's
- * behavior. Anything the terms do not define (plan changes, proration,
+ * How partnership capacity works, from the terms. Anything the terms do not define (plan changes, proration,
  * concurrency limits) is deliberately not stated here.
  */
 export const capacityFacts = [

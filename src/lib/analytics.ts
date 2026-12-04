@@ -9,8 +9,8 @@
  * - Event names say exactly what happened, so reports are not misread:
  *     CTA Click               a link to the contact form was clicked
  *     Inquiry Started         someone began typing in the form
- *     Inquiry Submitted       the platform confirmed it stored the inquiry
- *     Email Draft Opened      no endpoint: the form opened an email draft
+ *     Inquiry Submitted       the server confirmed it stored the inquiry
+ *     Email Draft Opened      the form opened an email draft (no endpoint, or sending failed)
  *                             (the email may never be sent)
  *     Booking Calendar Shown  the scheduling calendar was displayed
  *     Discovery Call Booked   Cal.com reported a booking was made

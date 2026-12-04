@@ -67,16 +67,19 @@ export const footerColumns = [
 ];
 
 /**
- * The two ways to start a conversation (see /contact). The contact form posts
- * to the platform's inquiry endpoint when PUBLIC_CONTACT_ENDPOINT is set; that
- * is also what makes direct booking available, so without it the call action
+ * The two ways to start a conversation (see /contact). The form sends both to
+ * the site's inquiry endpoint when PUBLIC_INQUIRY_ENDPOINT is set (normally
+ * /api/inquiry, a Cloud Function behind a Hosting rewrite); otherwise ideas go
+ * as an email draft. The discovery call is booked directly in Cal.com when
+ * PUBLIC_CAL_LINK is set (the public booking link); without it the call action
  * is honestly a request rather than a booking.
  */
-const contactEndpoint = import.meta.env.PUBLIC_CONTACT_ENDPOINT || '';
+const calLink = import.meta.env.PUBLIC_CAL_LINK || '';
+const inquiryEndpoint = import.meta.env.PUBLIC_INQUIRY_ENDPOINT || '';
 export const contact = {
-  endpoint: contactEndpoint,
-  directBooking: Boolean(contactEndpoint),
+  calLink,
+  endpoint: inquiryEndpoint,
   idea: { label: 'Tell us your idea', href: '/contact' },
-  call: { label: contactEndpoint ? 'Book a discovery call' : 'Request a discovery call', href: '/contact?intent=call' },
+  call: { label: calLink ? 'Book a discovery call' : 'Request a discovery call', href: '/contact?intent=call' },
   work: { label: 'Explore our work', href: '/showcase' },
 };

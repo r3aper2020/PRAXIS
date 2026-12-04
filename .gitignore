@@ -28,3 +28,10 @@ pnpm-debug.log*
 firebase-debug.log
 functions/node_modules/
 functions/lib/
+
+# functions: local emulator secrets
+functions/.secret.local
+functions/.env.local
+*-debug.log
+functions/*.local
+functions/email-previews/

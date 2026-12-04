@@ -1,0 +1,32 @@
+---
+import '@fontsource-variable/inter';
+import '@fontsource-variable/space-grotesk';
+import '@fontsource/ibm-plex-mono/400.css';
+import '../styles/global.css';
+import Admin from '../admin/Admin';
+import { projects } from '../data/showcase';
+import { site } from '../data/site';
+
+/**
+ * Private inquiries admin. Not linked from the site, kept out of search
+ * (noindex, robots.txt, sitemap) and never cached (firebase.json). Access is
+ * enforced by Google sign-in and firestore.rules, not by the page being hidden.
+ */
+const projectNames = Object.fromEntries(projects.map((p) => [p.slug, p.name]));
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Inquiries — {site.name}</title>
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="theme-color" content="#05080e" />
+    <link rel="icon" href="/favicon.ico" sizes="48x48" />
+  </head>
+  <body class="bg-ink text-white antialiased">
+    <Admin client:only="react" projectNames={projectNames} />
+  </body>
+</html>
