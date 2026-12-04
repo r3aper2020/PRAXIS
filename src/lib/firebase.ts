@@ -10,6 +10,7 @@
 import { initializeApp, type FirebaseApp } from 'firebase/app';
 import { connectAuthEmulator, getAuth, type Auth } from 'firebase/auth';
 import { connectFirestoreEmulator, getFirestore, type Firestore } from 'firebase/firestore';
+import { connectFunctionsEmulator, getFunctions, type Functions } from 'firebase/functions';
 
 const env = import.meta.env;
 export const usingEmulators = env.PUBLIC_FIREBASE_EMULATORS === 'true';
@@ -25,18 +26,20 @@ const config = usingEmulators
 
 export const firebaseConfigured = Boolean(config.apiKey && config.projectId && config.appId);
 
-let cached: { app: FirebaseApp; auth: Auth; db: Firestore } | null = null;
+let cached: { app: FirebaseApp; auth: Auth; db: Firestore; functions: Functions } | null = null;
 
 export function firebase() {
   if (cached) return cached;
   const app = initializeApp(config);
   const auth = getAuth(app);
   const db = getFirestore(app);
+  const functions = getFunctions(app, 'us-central1');
   if (usingEmulators) {
     const host = window.location.hostname;
     connectAuthEmulator(auth, `http://${host}:9099`, { disableWarnings: true });
     connectFirestoreEmulator(db, host, 8085);
+    connectFunctionsEmulator(functions, host, 5001);
   }
-  cached = { app, auth, db };
+  cached = { app, auth, db, functions };
   return cached;
 }

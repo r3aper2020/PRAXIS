@@ -71,10 +71,23 @@ secret) live in Google Secret Manager and are read by the functions.
 
 ## Inquiries admin
 
-`/admin` (not linked, noindex, out of the sitemap) is the private inbox for
-inquiries: search, filter by status, read each inquiry with where it came from
-and its booking, change its status, keep private notes, reply by email, and
-delete it on request. Sign-in is with Google; an account is an admin when a
+`/admin` (not linked, noindex, out of the sitemap) is a small CRM for
+inquiries, with three views over one live feed:
+
+- **Inbox**: search and filter (including "Follow-ups due"), and each inquiry
+  with where it came from, its booking, status, follow-up date and note,
+  private notes and a full history. "Email" sends a message in the branded
+  template through the `sendLeadEmail` function (from `EMAIL_FROM`, replies
+  and a copy to `CONTACT_EMAIL`), logs it, and moves a New inquiry to
+  Contacted. Inquiries can be deleted on request.
+- **Pipeline**: a board with a column per status; drag cards to move them.
+- **Calendar**: a month view of when people reached out, discovery calls and
+  follow-ups, with a day agenda and the next two weeks.
+
+The `followUpDigest` function emails the alert addresses at 8 AM Eastern on
+weekdays when follow-ups are due (nothing is sent otherwise). Each admin's
+email sign-off name is `displayName` on their `admins` document, editable from
+the composer. Sign-in is with Google; an account is an admin when a
 document `admins/{email}` (lowercase email) exists in Firestore. New-inquiry
 alerts go to `ALERT_EMAILS` in `functions/.env.praxis-rpt` (contact@praxis-rpt.com),
 plus any admin with `notify: true` on their document (the "Also email me new

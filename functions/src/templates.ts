@@ -20,8 +20,12 @@ export interface EmailContent {
   preheader: string;
   /** Small uppercase label above the heading, e.g. "Idea received". */
   eyebrow?: string;
-  heading: string;
+  /** Large heading; omitted for personal emails, which read like a letter. */
+  heading?: string;
+  /** Plain-text paragraphs; single line breaks inside one are kept. */
   paragraphs: string[];
+  /** Personal sign-off under the paragraphs, e.g. the sender's name. */
+  signature?: { name: string; role?: string };
   /** Numbered "what happens next" steps. */
   steps?: { title: string; steps: string[] };
   /** Label/value rows (empty values are skipped). */
@@ -50,8 +54,11 @@ const host = (url: string) => url.replace(/^https?:\/\//, '').replace(/\/+$/, ''
 export function renderHtml(c: EmailContent, b: Brand): string {
   const site = b.siteUrl.replace(/\/+$/, '');
   const p = c.paragraphs
-    .map((t) => `<p style="margin:0 0 16px;font-size:16px;line-height:1.6;color:${INK}">${esc(t)}</p>`)
+    .map((t) => `<p style="margin:0 0 16px;font-size:16px;line-height:1.6;color:${INK}">${esc(t).replace(/\n/g, '<br>')}</p>`)
     .join('');
+  const signature = c.signature
+    ? `<p style="margin:8px 0 8px;font-size:16px;line-height:1.5;color:${INK}">${esc(c.signature.name)}<br><span style="font-size:14px;color:${MUTED}">${esc(c.signature.role ?? 'Praxis RPT')}</span></p>`
+    : '';
 
   const steps = c.steps
     ? `<p style="margin:8px 0 12px;font-size:13px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:${MUTED}">${esc(c.steps.title)}</p>
@@ -102,7 +109,7 @@ export function renderHtml(c: EmailContent, b: Brand): string {
 <meta name="x-apple-disable-message-reformatting">
 <meta name="color-scheme" content="light only">
 <meta name="supported-color-schemes" content="light">
-<title>${esc(c.heading)}</title>
+<title>${esc(c.heading ?? c.preheader)}</title>
 </head>
 <body style="margin:0;padding:0;background:${PAPER};-webkit-text-size-adjust:100%">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:${PAPER}">${esc(c.preheader)}&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;</div>
@@ -114,8 +121,8 @@ export function renderHtml(c: EmailContent, b: Brand): string {
     </td></tr>
     <tr><td style="background:#ffffff;padding:36px 32px 28px;border-left:1px solid ${LINE};border-right:1px solid ${LINE}">
       ${eyebrow}
-      <h1 style="margin:0 0 18px;font-size:24px;line-height:1.3;font-weight:600;color:${INK}">${esc(c.heading)}</h1>
-      ${p}${steps}${rowsHtml}${quote}${button}${link}
+      ${c.heading ? `<h1 style="margin:0 0 18px;font-size:24px;line-height:1.3;font-weight:600;color:${INK}">${esc(c.heading)}</h1>` : ''}
+      ${p}${signature}${steps}${rowsHtml}${quote}${button}${link}
     </td></tr>
     <tr><td style="background:#ffffff;border:1px solid ${LINE};border-top:0;border-radius:0 0 12px 12px;padding:0 32px">
       <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td style="border-top:1px solid ${LINE};padding:22px 0 26px">
@@ -142,8 +149,9 @@ export function renderHtml(c: EmailContent, b: Brand): string {
 /** The plain-text twin: same content, same footer. */
 export function renderText(c: EmailContent, b: Brand): string {
   const site = b.siteUrl.replace(/\/+$/, '');
-  const out: string[] = [c.heading, ''];
+  const out: string[] = c.heading ? [c.heading, ''] : [];
   for (const t of c.paragraphs) out.push(t, '');
+  if (c.signature) out.push(c.signature.name, c.signature.role ?? 'Praxis RPT', '');
   if (c.steps) {
     out.push(c.steps.title.toUpperCase());
     c.steps.steps.forEach((s, i) => out.push(`${i + 1}. ${s}`));
@@ -233,6 +241,58 @@ export function alertEmail(v: InquiryEmailInput, b: Brand): { subject: string; c
       quote: { label: isCall ? 'What they want to discuss' : 'Their idea', text: v.message || 'Nothing added.' },
       button: { label: 'Open in admin', href: `${site}/admin?i=${encodeURIComponent(v.id)}` },
       reason: `Sent by the contact form on ${host(site)}.`,
+    },
+  };
+}
+
+/** A message written by a Praxis admin to a lead, sent from the admin page. */
+export function personalEmail(
+  m: { body: string; senderName: string; preheader?: string },
+  b: Brand,
+): EmailContent {
+  const site = b.siteUrl.replace(/\/+$/, '');
+  const paragraphs = m.body
+    .replace(/\r\n/g, '\n')
+    .split(/\n{2,}/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  return {
+    preheader: m.preheader ?? paragraphs.join(' ').slice(0, 120),
+    paragraphs,
+    signature: { name: m.senderName, role: 'Praxis RPT' },
+    reason: `You are receiving this because you contacted Praxis RPT through ${host(site)}. Reply to this email to answer.`,
+  };
+}
+
+export interface DigestItem {
+  id: string;
+  name: string;
+  company: string;
+  status: string;
+  note: string;
+  due: Date;
+  overdue: boolean;
+}
+
+/** The morning email listing follow-ups that are due today or overdue. */
+export function digestEmail(items: DigestItem[], b: Brand, timeZone: string): { subject: string; content: EmailContent } {
+  const site = b.siteUrl.replace(/\/+$/, '');
+  const overdue = items.filter((i) => i.overdue).length;
+  const day = new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone });
+  const count = `${items.length} follow-up${items.length === 1 ? '' : 's'}`;
+  return {
+    subject: `${count} due today${overdue ? ` (${overdue} overdue)` : ''} — Praxis RPT`,
+    content: {
+      preheader: items.map((i) => i.name).join(', '),
+      eyebrow: 'Follow-ups',
+      heading: `${count} to do today`,
+      paragraphs: ['These leads are waiting on you. Open one to email them or update its status.'],
+      rows: items.map((i) => [
+        `${i.overdue ? 'Overdue ' : ''}${day.format(i.due)}`,
+        [i.company ? `${i.name} (${i.company})` : i.name, i.note].filter(Boolean).join(': '),
+      ]),
+      button: { label: 'Open the admin', href: `${site}/admin?view=inbox&filter=due` },
+      reason: `Sent each morning when follow-ups are due, by the admin page on ${host(site)}.`,
     },
   };
 }

@@ -1,6 +1,6 @@
 /** Writes preview HTML of every email to ./email-previews (local only, not deployed). */
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { alertEmail, renderHtml, renderText, visitorEmail, type InquiryEmailInput } from './templates.js';
+import { alertEmail, digestEmail, personalEmail, renderHtml, renderText, visitorEmail, type InquiryEmailInput } from './templates.js';
 
 const brand = { siteUrl: process.env.SITE_URL ?? 'https://praxis-rpt.web.app', contactEmail: 'contact@praxis-rpt.com' };
 const base: InquiryEmailInput = {
@@ -24,4 +24,12 @@ for (const [name, e] of [
   writeFileSync(`email-previews/${name}.html`, renderHtml(e.content, brand));
   writeFileSync(`email-previews/${name}.txt`, `Subject: ${e.subject}\n\n${renderText(e.content, brand)}`);
 }
-console.log('wrote email-previews/');
+const personal = personalEmail({ body: 'Hi Ada,\n\nThanks for sending over your idea. Two quick questions before we scope it:\n1. Who reviews designs today?\n2. Roughly how many a month?\n\nTalk soon', senderName: 'Michael Williams' }, brand);
+writeFileSync('email-previews/personal.html', renderHtml(personal, brand));
+const now = new Date();
+const digest = digestEmail([
+  { id: 'a', name: 'Alan Turing', company: '', status: 'contacted', note: 'Chase for budget', due: new Date(now.getTime() - 2 * 864e5), overdue: true },
+  { id: 'b', name: 'Ada Lovelace', company: 'Analytical Engines', status: 'new', note: 'Send scope draft', due: now, overdue: false },
+], brand, 'America/New_York');
+writeFileSync('email-previews/digest.html', renderHtml(digest.content, brand));
+console.log('wrote email-previews/', digest.subject);

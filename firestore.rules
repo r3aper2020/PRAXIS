@@ -15,29 +15,36 @@ service cloud.firestore {
       return s in ['new', 'contacted', 'call-booked', 'scoping', 'won', 'lost', 'archived'];
     }
 
-    // Each admin can read their own entry (to know they have access) and switch
-    // their own email alerts on or off. Admins are added in the Firebase console.
+    // Each admin can read their own entry (to know they have access), switch
+    // their own email alerts on or off, and set the name their emails are
+    // signed with. Admins are added in the Firebase console.
     match /admins/{email} {
       allow read: if signedIn() && request.auth.token.email.lower() == email;
       allow update: if signedIn() && request.auth.token.email.lower() == email
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['notify'])
-        && request.resource.data.notify is bool;
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['notify', 'displayName'])
+        && request.resource.data.get('notify', false) is bool
+        && request.resource.data.get('displayName', '') is string
+        && request.resource.data.get('displayName', '').size() <= 80;
     }
 
     match /inquiries/{id} {
       allow read, delete: if isAdmin();
-      // Admins change the pipeline status and nothing else; the contact's own
-      // words stay exactly as they were sent.
+      // Admins change the pipeline status and the follow-up reminder, nothing
+      // else; the contact's own words stay exactly as they were sent. Emails
+      // are sent (and logged) only by the sendLeadEmail function.
       allow update: if isAdmin()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt', 'followUpAt', 'followUpNote'])
         && validStatus(request.resource.data.status)
-        && request.resource.data.updatedAt == request.time;
+        && request.resource.data.updatedAt == request.time
+        && (request.resource.data.get('followUpAt', null) == null || request.resource.data.followUpAt is timestamp)
+        && request.resource.data.get('followUpNote', '') is string
+        && request.resource.data.get('followUpNote', '').size() <= 500;
 
       match /activity/{entry} {
         allow read, delete: if isAdmin();
         allow create: if isAdmin()
           && request.resource.data.keys().hasOnly(['type', 'text', 'by', 'at', 'status'])
-          && request.resource.data.type in ['note', 'status']
+          && request.resource.data.type in ['note', 'status', 'followup']
           && request.resource.data.text is string
           && request.resource.data.text.size() > 0
           && request.resource.data.text.size() <= 5000

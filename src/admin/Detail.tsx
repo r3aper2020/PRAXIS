@@ -1,0 +1,455 @@
+import { useEffect, useState } from 'react';
+import type { User } from 'firebase/auth';
+import { addDoc, collection, doc, getDocs, onSnapshot, orderBy, query, serverTimestamp, Timestamp, updateDoc, writeBatch } from 'firebase/firestore';
+import { httpsCallable } from 'firebase/functions';
+import { firebase } from '../lib/firebase';
+import { useCaseLabels } from '../data/useCases';
+import {
+  INTERESTS,
+  STATUSES,
+  addDays,
+  dayLabel,
+  fmt,
+  followUpState,
+  setStatus,
+  startOfDay,
+  statusOf,
+  type Activity,
+  type AdminProfile,
+  type Inquiry,
+  type StatusId,
+} from './shared';
+
+/** One inquiry: contact, status, follow-up, booking, message, email, notes and history. */
+export default function Detail({
+  inquiry: i,
+  user,
+  profile,
+  projectNames,
+  onBack,
+  onDeleted,
+  onProfile,
+}: {
+  inquiry: Inquiry;
+  user: User;
+  profile: AdminProfile;
+  projectNames: Record<string, string>;
+  onBack: () => void;
+  onDeleted: () => void;
+  onProfile: (p: Partial<AdminProfile>) => void;
+}) {
+  const [timeline, setTimeline] = useState<Activity[]>([]);
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [composing, setComposing] = useState(false);
+  const [flash, setFlash] = useState<string | null>(null);
+  const { db } = firebase();
+  const ref = doc(db, 'inquiries', i.id);
+  const by = user.email ?? '';
+
+  useEffect(() => {
+    const q = query(collection(ref, 'activity'), orderBy('at', 'desc'));
+    return onSnapshot(q, (snap) => setTimeline(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Activity, 'id'>) }))));
+  }, [i.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!flash) return;
+    const t = setTimeout(() => setFlash(null), 4000);
+    return () => clearTimeout(t);
+  }, [flash]);
+
+  const run = async (work: () => Promise<unknown>, message: string) => {
+    setBusy(true);
+    setProblem(null);
+    try {
+      await work();
+      return true;
+    } catch {
+      setProblem(message);
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const addNote = async () => {
+    const text = note.trim();
+    if (!text) return;
+    if (await run(() => addDoc(collection(ref, 'activity'), { type: 'note', text, by, at: serverTimestamp() }), 'Could not save the note.')) setNote('');
+  };
+
+  const remove = async () => {
+    if (!window.confirm(`Permanently delete the inquiry from ${i.name}, with its notes and history? This cannot be undone.`)) return;
+    const ok = await run(async () => {
+      const batch = writeBatch(db);
+      (await getDocs(collection(ref, 'activity'))).forEach((d) => batch.delete(d.ref));
+      batch.delete(ref);
+      await batch.commit();
+    }, 'Could not delete the inquiry.');
+    if (ok) onDeleted();
+  };
+
+  const first = i.name.split(/\s+/)[0];
+  const sourceRows: [string, string][] = [
+    ['Came in through', i.source?.channel === 'cal.com' ? 'Cal.com booking link' : 'Website contact form'],
+    ['Showcase project', i.source?.project ? (projectNames[i.source.project] ?? i.source.project) : ''],
+    ['Use case', i.source?.useCase ? (useCaseLabels[i.source.useCase] ?? i.source.useCase) : ''],
+    ['Interested in', i.source?.interest ? (INTERESTS[i.source.interest] ?? i.source.interest) : ''],
+  ];
+
+  return (
+    <article className="mx-auto max-w-3xl p-5 sm:p-8">
+      <button type="button" className="link-quiet mb-4 text-sm md:hidden" onClick={onBack}>
+        ← All inquiries
+      </button>
+      <div className="flex flex-wrap items-start gap-3">
+        <div className="min-w-0 flex-1">
+          <p className="label">{i.intent === 'call' ? 'Discovery call request' : 'Idea'}</p>
+          <h1 className="mt-2 text-2xl sm:text-3xl">{i.name}</h1>
+          <p className="mt-1 text-muted">
+            {i.company && <span className="text-white/85">{i.company} · </span>}
+            <a className="link" href={`mailto:${i.email}`}>{i.email}</a>
+          </p>
+          <p className="mt-1 text-xs text-muted-2">
+            Received {fmt(i.createdAt) || 'just now'}
+            {i.lastEmailAt && ` · last emailed ${fmt(i.lastEmailAt)}`}
+          </p>
+        </div>
+        <button type="button" className="btn btn-primary btn-sm" onClick={() => setComposing(true)} disabled={composing}>
+          Email {first}
+        </button>
+      </div>
+
+      {flash && (
+        <p className="mt-4 rounded-lg border border-emerald-400/30 bg-emerald-400/10 px-3 py-2 text-sm text-emerald-200" role="status">
+          {flash}
+        </p>
+      )}
+
+      {composing && (
+        <Composer
+          inquiry={i}
+          profile={profile}
+          onProfile={onProfile}
+          onClose={() => setComposing(false)}
+          onSent={() => {
+            setComposing(false);
+            setFlash(`Email sent to ${i.email}.`);
+          }}
+        />
+      )}
+
+      <div className="mt-6 grid gap-4 sm:grid-cols-[auto_1fr] sm:items-start sm:gap-x-6">
+        <label htmlFor="status" className="pt-2 text-sm text-muted">Status</label>
+        <select
+          id="status"
+          className="input h-9 w-auto py-0"
+          value={i.status}
+          disabled={busy}
+          onChange={(e) => run(() => setStatus(i.id, e.target.value as StatusId, by), 'Could not change the status.')}
+        >
+          {STATUSES.map((s) => (
+            <option key={s.id} value={s.id}>{s.label}</option>
+          ))}
+        </select>
+        <span className="pt-2 text-sm text-muted">Follow up</span>
+        <FollowUp inquiry={i} by={by} />
+      </div>
+
+      {i.booking && (
+        <div className={`mt-6 rounded-xl border p-4 ${i.booking.status === 'booked' ? 'border-violet-400/30 bg-violet-400/[0.06]' : 'border-line'}`}>
+          <p className="label-muted">{i.booking.status === 'booked' ? 'Discovery call booked' : 'Discovery call canceled'}</p>
+          <p className={`mt-1 text-lg ${i.booking.status === 'cancelled' ? 'text-muted line-through' : 'text-white'}`}>{fmt(i.booking.startTime) || 'Time not given'}</p>
+          {i.booking.timeZone && <p className="text-xs text-muted-2">Their time zone: {i.booking.timeZone}</p>}
+          <p className="mt-2 flex flex-wrap gap-x-4 text-sm">
+            {i.booking.meetingUrl && i.booking.status === 'booked' && (
+              <a className="link" href={i.booking.meetingUrl} target="_blank" rel="noopener">Join link</a>
+            )}
+            <a className="link" href={`https://app.cal.com/booking/${encodeURIComponent(i.booking.uid)}`} target="_blank" rel="noopener">Open in Cal.com</a>
+          </p>
+        </div>
+      )}
+
+      <section className="mt-6">
+        <h2 className="label-muted">{i.intent === 'call' ? 'What they want to discuss' : 'Their idea'}</h2>
+        <div className="card mt-2 whitespace-pre-wrap p-4 text-white/90">{i.message || <span className="text-muted">Nothing added.</span>}</div>
+      </section>
+
+      <dl className="mt-6 grid gap-x-6 gap-y-1.5 text-sm sm:grid-cols-[max-content_1fr]">
+        {sourceRows.filter(([, v]) => v).map(([k, v]) => (
+          <div key={k} className="contents">
+            <dt className="text-muted-2">{k}</dt>
+            <dd className="text-white/85">{v}</dd>
+          </div>
+        ))}
+      </dl>
+
+      <section className="mt-8 border-t border-line pt-6">
+        <h2 className="label-muted">Notes and history</h2>
+        <div className="mt-3">
+          <label htmlFor="note" className="sr-only">Add a private note</label>
+          <textarea
+            id="note"
+            className="input min-h-[5rem]"
+            rows={3}
+            maxLength={5000}
+            placeholder="Add a private note (only admins see this)"
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) addNote();
+            }}
+          />
+          <button type="button" className="btn btn-ghost btn-sm mt-2" onClick={addNote} disabled={busy || !note.trim()}>
+            Add note
+          </button>
+        </div>
+        {problem && <p className="mt-3 text-sm text-red-300" role="alert">{problem}</p>}
+        <ol className="mt-5 grid gap-3">
+          {timeline.map((a) => (
+            <TimelineEntry key={a.id} entry={a} />
+          ))}
+        </ol>
+      </section>
+
+      <div className="mt-10 border-t border-line pt-6">
+        <button type="button" className="text-sm text-red-300/80 hover:text-red-200" onClick={remove} disabled={busy}>
+          Delete this inquiry permanently
+        </button>
+        <p className="mt-1 text-xs text-muted-2">For deletion requests. To close it, set the status to Archived instead.</p>
+      </div>
+    </article>
+  );
+}
+
+function TimelineEntry({ entry: a }: { entry: Activity }) {
+  if (a.type === 'email') {
+    return (
+      <li className="rounded-lg border border-accent/30 bg-accent-soft/40 p-3 text-sm">
+        <details>
+          <summary className="cursor-pointer text-white/90">
+            <span className="text-accent">Email sent</span> · {a.subject}
+          </summary>
+          <p className="mt-2 whitespace-pre-wrap text-white/85">{a.text}</p>
+        </details>
+        <p className="mt-1 text-xs text-muted-2">
+          {a.by} to {a.to} · {fmt(a.at) || 'just now'}
+        </p>
+      </li>
+    );
+  }
+  const isNote = a.type === 'note';
+  return (
+    <li className={`rounded-lg p-3 text-sm ${isNote ? 'card' : 'border border-transparent'}`}>
+      <p className={isNote ? 'whitespace-pre-wrap text-white/90' : a.type === 'followup' ? 'text-amber-200/80' : 'text-muted'}>
+        {a.text}
+        {a.type === 'booking' && a.startTime ? ` for ${fmt(a.startTime)}` : ''}
+        {a.reason ? ` (${a.reason})` : ''}
+      </p>
+      <p className="mt-1 text-xs text-muted-2">
+        {a.by} · {fmt(a.at) || 'just now'}
+      </p>
+    </li>
+  );
+}
+
+/* ------------------------------------------------------------ Follow-up */
+
+/** Local date string for an <input type="date">. */
+const inputDate = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+function FollowUp({ inquiry: i, by }: { inquiry: Inquiry; by: string }) {
+  const [note, setNote] = useState(i.followUpNote ?? '');
+  const [error, setError] = useState(false);
+  const due = i.followUpAt?.toDate() ?? null;
+  const state = followUpState(i);
+  useEffect(() => setNote(i.followUpNote ?? ''), [i.id, i.followUpNote]);
+
+  const save = async (date: Date | null, noteText = note) => {
+    setError(false);
+    const { db } = firebase();
+    const ref = doc(db, 'inquiries', i.id);
+    try {
+      const batch = writeBatch(db);
+      // 9 AM local on the chosen day: it then sorts sensibly and reads as "that day".
+      const at = date ? Timestamp.fromDate(new Date(date.getFullYear(), date.getMonth(), date.getDate(), 9)) : null;
+      batch.update(ref, { followUpAt: at, followUpNote: date ? noteText.trim().slice(0, 500) : '', updatedAt: serverTimestamp() });
+      const changed = (date?.getTime() ?? null) !== (due ? startOfDay(due).getTime() : null);
+      if (changed) {
+        batch.set(doc(collection(ref, 'activity')), {
+          type: 'followup',
+          text: date ? `Follow-up set for ${dayLabel.format(date)}${noteText.trim() ? `: ${noteText.trim().slice(0, 200)}` : ''}` : 'Follow-up cleared',
+          by,
+          at: serverTimestamp(),
+        });
+      }
+      await batch.commit();
+    } catch {
+      setError(true);
+    }
+  };
+
+  const today = startOfDay(new Date());
+  const quick: [string, Date][] = [
+    ['Tomorrow', addDays(today, 1)],
+    ['In 3 days', addDays(today, 3)],
+    ['Next week', addDays(today, 7)],
+  ];
+
+  return (
+    <div>
+      <div className="flex flex-wrap items-center gap-2">
+        <input
+          type="date"
+          className="input h-9 w-auto py-0"
+          aria-label="Follow-up date"
+          value={due ? inputDate(due) : ''}
+          onChange={(e) => {
+            const [y, m, d] = e.target.value.split('-').map(Number);
+            save(e.target.value ? new Date(y, m - 1, d) : null);
+          }}
+        />
+        {quick.map(([label, date]) => (
+          <button key={label} type="button" className="rounded-full bg-white/[0.06] px-2.5 py-1 text-xs text-muted hover:text-white" onClick={() => save(date)}>
+            {label}
+          </button>
+        ))}
+        {due && (
+          <button type="button" className="text-xs text-muted-2 hover:text-white" onClick={() => save(null, '')}>
+            Clear
+          </button>
+        )}
+      </div>
+      {due && (
+        <>
+          <p className={`mt-2 text-xs ${state === 'overdue' ? 'text-red-300' : state === 'today' ? 'text-amber-200' : 'text-muted-2'}`}>
+            {state === 'overdue' ? 'Overdue since ' : state === 'today' ? 'Due today, ' : 'Due '}
+            {dayLabel.format(due)}
+            {' · also listed in the weekday 8 AM reminder email'}
+          </p>
+          <input
+            className="input mt-2 h-9"
+            placeholder="What to follow up about (optional)"
+            maxLength={500}
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            onBlur={() => note !== (i.followUpNote ?? '') && due && save(startOfDay(due), note)}
+            onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+          />
+        </>
+      )}
+      {error && <p className="mt-2 text-xs text-red-300" role="alert">Could not save the follow-up.</p>}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------ Composer */
+
+function Composer({
+  inquiry: i,
+  profile,
+  onProfile,
+  onClose,
+  onSent,
+}: {
+  inquiry: Inquiry;
+  profile: AdminProfile;
+  onProfile: (p: Partial<AdminProfile>) => void;
+  onClose: () => void;
+  onSent: () => void;
+}) {
+  const first = i.name.split(/\s+/)[0];
+  const [subject, setSubject] = useState(i.intent === 'call' ? 'Your discovery call with Praxis RPT' : 'Your idea');
+  const [body, setBody] = useState(`Hi ${first},\n\n`);
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [editingName, setEditingName] = useState(!profile.displayName);
+  const [name, setName] = useState(profile.displayName);
+
+  const saveName = async () => {
+    const clean = name.trim().slice(0, 80);
+    if (!clean) return;
+    try {
+      await updateDoc(doc(firebase().db, 'admins', profile.email), { displayName: clean });
+      onProfile({ displayName: clean });
+      setEditingName(false);
+    } catch {
+      setError('Could not save your name.');
+    }
+  };
+
+  const send = async () => {
+    if (!subject.trim() || body.trim().length <= `Hi ${first},`.length) {
+      setError('Write a subject and a message first.');
+      return;
+    }
+    if (editingName || !profile.displayName) {
+      setError('Save the name your email is signed with first.');
+      return;
+    }
+    setSending(true);
+    setError(null);
+    try {
+      await httpsCallable(firebase().functions, 'sendLeadEmail')({ inquiryId: i.id, subject: subject.trim(), body: body.trim() });
+      onSent();
+    } catch (e) {
+      setError((e as { message?: string }).message || 'The email could not be sent.');
+    } finally {
+      setSending(false);
+    }
+  };
+
+  return (
+    <section className="card mt-5 p-4 sm:p-5" aria-label={`Email ${i.name}`}>
+      <div className="flex items-center justify-between">
+        <h2 className="text-lg">Email {first}</h2>
+        <button type="button" className="text-sm text-muted hover:text-white" onClick={onClose}>
+          Cancel
+        </button>
+      </div>
+      <p className="mt-1 text-xs text-muted-2">To {i.email}</p>
+      <label htmlFor="subject" className="mt-4 block text-sm text-muted">Subject</label>
+      <input id="subject" className="input mt-1" maxLength={200} value={subject} onChange={(e) => setSubject(e.target.value)} />
+      <label htmlFor="body" className="mt-4 block text-sm text-muted">Message</label>
+      <textarea
+        id="body"
+        className="input mt-1 min-h-[12rem]"
+        rows={10}
+        maxLength={20000}
+        value={body}
+        onChange={(e) => setBody(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) send();
+        }}
+      />
+      <div className="mt-3 text-sm text-muted">
+        {editingName ? (
+          <span className="flex flex-wrap items-center gap-2">
+            Signed as
+            <input className="input h-8 w-56 py-0" placeholder="Your name" value={name} onChange={(e) => setName(e.target.value)} aria-label="Your name for the sign-off" />
+            <button type="button" className="btn btn-ghost btn-sm" onClick={saveName} disabled={!name.trim()}>
+              Save
+            </button>
+          </span>
+        ) : (
+          <span>
+            Signed <span className="text-white/85">{profile.displayName}</span>, Praxis RPT ·{' '}
+            <button type="button" className="link" onClick={() => setEditingName(true)}>
+              change
+            </button>
+          </span>
+        )}
+      </div>
+      {error && <p className="mt-3 text-sm text-red-300" role="alert">{error}</p>}
+      <div className="mt-4 flex flex-wrap items-center gap-3">
+        <button type="button" className="btn btn-primary btn-sm" onClick={send} disabled={sending} aria-busy={sending}>
+          {sending ? 'Sending…' : 'Send email'}
+        </button>
+        <span className="text-xs text-muted-2">
+          Sent in your branded email design. Replies, and a copy of this email, go to contact@praxis-rpt.com.
+        </span>
+      </div>
+    </section>
+  );
+}

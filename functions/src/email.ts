@@ -7,6 +7,7 @@ import * as logger from 'firebase-functions/logger';
 
 export interface Mail {
   to: string | string[];
+  bcc?: string | string[];
   subject: string;
   text: string;
   html: string;
@@ -27,7 +28,7 @@ export async function sendMail(apiKey: string, from: string, mail: Mail): Promis
     const res = await fetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ from, to, subject: mail.subject, text: mail.text, html: mail.html, reply_to: mail.replyTo }),
+      body: JSON.stringify({ from, to, bcc: mail.bcc, subject: mail.subject, text: mail.text, html: mail.html, reply_to: mail.replyTo }),
       signal: AbortSignal.timeout(10_000),
     });
     if (!res.ok) {
