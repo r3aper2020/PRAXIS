@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import { addDoc, collection, doc, onSnapshot, orderBy, query, serverTimestamp, Timestamp, updateDoc, writeBatch } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
@@ -8,6 +8,7 @@ import {
   INTERESTS,
   STATUSES,
   addDays,
+  dateTime,
   dayLabel,
   errorMessage,
   fmt,
@@ -93,12 +94,11 @@ export default function Detail({
   const upcomingCall =
     i.booking?.status === 'booked' && i.booking.startTime && i.booking.startTime.toMillis() > Date.now() ? i.booking.startTime : null;
   const [deleteProblem, setDeleteProblem] = useState<string | null>(null);
+  /** The delete confirmation dialog: closed, or open for a normal delete or a keep-the-call delete. */
+  const [confirming, setConfirming] = useState<null | { keepCall: boolean }>(null);
 
   /** Deletes through the server, which cancels an upcoming Cal.com call first. */
   const remove = async (keepCall = false) => {
-    const callNote = upcomingCall && !keepCall ? `\n\nThis also cancels their call on ${fmt(upcomingCall)} in Cal.com, and Cal.com emails ${i.name.split(/\s+/)[0]} the cancellation.` : '';
-    const keepNote = upcomingCall && keepCall ? `\n\nTheir call on ${fmt(upcomingCall)} stays booked in Cal.com.` : '';
-    if (!window.confirm(`Permanently delete the inquiry from ${i.name}, with its notes and history? This cannot be undone.${callNote}${keepNote}`)) return;
     setBusy(true);
     setDeleteProblem(null);
     try {
@@ -106,6 +106,7 @@ export default function Detail({
       onDeleted();
     } catch (e) {
       setDeleteProblem(errorMessage(e, 'Could not delete the inquiry.'));
+      setConfirming(null);
     } finally {
       setBusy(false);
     }
@@ -251,7 +252,7 @@ export default function Detail({
       </section>
 
       <div className="mt-10 border-t border-line pt-6">
-        <button type="button" className="text-sm text-red-300/80 hover:text-red-200" onClick={() => remove()} disabled={busy}>
+        <button type="button" className="text-sm text-red-300/80 hover:text-red-200" onClick={() => setConfirming({ keepCall: false })} disabled={busy}>
           Delete this inquiry permanently
         </button>
         <p className="mt-1 text-xs text-muted-2">
@@ -262,14 +263,128 @@ export default function Detail({
           <div className="mt-3 rounded-lg border border-red-400/30 bg-red-400/10 p-3 text-sm text-red-200" role="alert">
             {deleteProblem}
             {upcomingCall && (
-              <button type="button" className="ml-2 underline underline-offset-2" onClick={() => remove(true)} disabled={busy}>
+              <button type="button" className="ml-2 underline underline-offset-2" onClick={() => setConfirming({ keepCall: true })} disabled={busy}>
                 Delete and keep the call
               </button>
             )}
           </div>
         )}
       </div>
+
+      {confirming && (
+        <ConfirmDelete
+          inquiry={i}
+          upcomingCall={upcomingCall?.toDate() ?? null}
+          keepCall={confirming.keepCall}
+          busy={busy}
+          onCancel={() => setConfirming(null)}
+          onConfirm={() => remove(confirming.keepCall)}
+        />
+      )}
     </article>
+  );
+}
+
+/** The delete confirmation: who is deleted, what is removed, and what happens to their call. */
+function ConfirmDelete({
+  inquiry: i,
+  upcomingCall,
+  keepCall,
+  busy,
+  onCancel,
+  onConfirm,
+}: {
+  inquiry: Inquiry;
+  upcomingCall: Date | null;
+  keepCall: boolean;
+  busy: boolean;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const d = ref.current;
+    if (!d) return;
+    // A native modal dialog: traps focus, closes on Escape, and blocks the page behind it.
+    d.showModal();
+    cancelRef.current?.focus();
+    return () => d.close();
+  }, []);
+
+  const first = i.name.split(/\s+/)[0];
+  const cancelsCall = upcomingCall && !keepCall;
+  const items = [
+    'The inquiry and their message',
+    'All notes, emails logged and history on it',
+    ...(cancelsCall ? [`Their discovery call on ${dateTime.format(upcomingCall!)}`] : []),
+  ];
+
+  return (
+    <dialog
+      ref={ref}
+      aria-labelledby="confirm-delete-title"
+      onCancel={(e) => {
+        e.preventDefault();
+        onCancel();
+      }}
+      onClick={(e) => e.target === ref.current && onCancel()}
+      className="m-auto w-[min(28rem,calc(100vw-2rem))] rounded-2xl border border-line-strong bg-ink-2 p-0 text-white shadow-2xl backdrop:bg-black/70 backdrop:backdrop-blur-sm"
+    >
+      <div className="p-6">
+        <div className="flex items-start gap-4">
+          <span className="grid h-10 w-10 flex-none place-items-center rounded-full bg-red-400/15 text-red-300" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6" />
+            </svg>
+          </span>
+          <div className="min-w-0">
+            <h2 id="confirm-delete-title" className="text-lg leading-snug">
+              Delete {i.name}'s inquiry?
+            </h2>
+            <p className="mt-1 text-sm text-muted">This is permanent and cannot be undone.</p>
+          </div>
+        </div>
+
+        <div className="mt-5 rounded-xl border border-line bg-white/[0.02] p-4">
+          <p className="text-xs uppercase tracking-wider text-muted-2">This removes</p>
+          <ul className="mt-2 grid gap-1.5 text-sm text-white/85">
+            {items.map((t) => (
+              <li key={t} className="flex gap-2.5">
+                <span className="mt-2 h-1 w-1 flex-none rounded-full bg-red-300" aria-hidden="true" />
+                {t}
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        {cancelsCall && (
+          <p className="mt-4 rounded-lg border border-amber-400/25 bg-amber-400/[0.07] px-3 py-2.5 text-sm text-amber-100/90">
+            The call is canceled in Cal.com, and Cal.com emails {first} the cancellation.
+          </p>
+        )}
+        {upcomingCall && keepCall && (
+          <p className="mt-4 rounded-lg border border-line px-3 py-2.5 text-sm text-muted">
+            Their call on {dateTime.format(upcomingCall)} stays booked in Cal.com.
+          </p>
+        )}
+      </div>
+
+      <div className="flex flex-col-reverse gap-2 border-t border-line bg-white/[0.02] px-6 py-4 sm:flex-row sm:justify-end">
+        <button ref={cancelRef} type="button" className="btn btn-ghost btn-sm" onClick={onCancel} disabled={busy}>
+          Keep it
+        </button>
+        <button
+          type="button"
+          className="btn btn-sm border-transparent bg-red-500 text-white hover:bg-red-600 focus-visible:outline-red-400"
+          onClick={onConfirm}
+          disabled={busy}
+          aria-busy={busy}
+        >
+          {busy ? 'Deleting…' : cancelsCall ? 'Delete and cancel call' : 'Delete permanently'}
+        </button>
+      </div>
+    </dialog>
   );
 }
 

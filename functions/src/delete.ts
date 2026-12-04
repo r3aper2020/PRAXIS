@@ -53,8 +53,8 @@ export const deleteInquiry = onCall({ secrets: [CAL_API_KEY], maxInstances: 3, t
   const upcoming = booking?.uid && booking.status === 'booked' && booking.startTime && booking.startTime.toMillis() > Date.now();
   let cancelledCall = false;
   if (upcoming && data.keepCall !== true) {
-    const problem = await cancelCalBooking(CAL_API_KEY.value().trim(), booking!.uid!, 'Cancelled by Praxis RPT');
-    if (problem) throw new HttpsError('failed-precondition', `The call could not be cancelled in Cal.com (${problem}). Nothing was deleted.`);
+    const problem = await cancelCalBooking(CAL_API_KEY.value().trim(), booking!.uid!, 'Canceled by Praxis RPT');
+    if (problem) throw new HttpsError('failed-precondition', `The call could not be canceled in Cal.com (${problem}). Nothing was deleted.`);
     cancelledCall = true;
   }
 
