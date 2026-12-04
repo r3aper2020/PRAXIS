@@ -75,10 +75,11 @@ test('redrafts keep answers, your questions and your edits, with stable ids', as
     { id: 'q_e', topic: 'Scope and must-haves', question: 'Reworded by us', why: '', timing: 'call' as const, answered: false, answer: '', edited: true },
     { id: 'q_f', topic: 'Goals and outcomes', question: 'Same text again', why: '', timing: 'call' as const, answered: false, answer: '' },
   ];
-  const out = toStored({ summary: '', flags: [], questions: [
-    { topic: 'Users and workflow', question: 'Who would use this?', why: 'x', timing: 'before' },
-    { topic: 'Scope and must-haves', question: 'What is a must-have?', why: 'y', timing: 'call' },
-    { topic: 'Goals and outcomes', question: 'Same text again', why: 'z', timing: 'call' },
+  const out = toStored({ summary: '', sketch: [], flags: [], questions: [
+    { kind: 'need', topic: 'Who uses it', question: 'Who would use this?', why: 'x', timing: 'before' },
+    { kind: 'need', topic: 'Screens and steps', question: 'What is a must-have?', why: 'y', timing: 'call' },
+    { kind: 'need', topic: 'Goal of the prototype', question: 'Same text again', why: 'z', timing: 'call' },
+    { kind: 'idea', topic: 'Ideas to make it stronger', question: 'Would a summary screen help?', why: 'w', timing: 'call' },
   ] }, previous);
   const find = (t: string) => out.find((q) => q.question === t);
   assert.equal(find('Who would use this?')?.answer, 'Ops team');
@@ -90,6 +91,8 @@ test('redrafts keep answers, your questions and your edits, with stable ids', as
   assert.equal(find('Same text again')?.id, 'q_f');
   assert.equal(out.filter((q) => q.question === 'Who would use this?').length, 1);
   assert.equal(new Set(out.map((q) => q.id)).size, out.length);
+  assert.equal(find('Would a summary screen help?')?.kind, 'idea');
+  assert.equal(find('Same text again')?.kind, 'need');
 });
 
 test('clients only see unanswered pre-call questions (and their own answers)', async () => {
@@ -99,6 +102,7 @@ test('clients only see unanswered pre-call questions (and their own answers)', a
     { id: 'b', topic: '', question: 'B', why: '', timing: 'before' as const, answered: true, answer: 'x', answeredBy: 'admin' as const },
     { id: 'c', topic: '', question: 'C', why: '', timing: 'before' as const, answered: true, answer: 'y', answeredBy: 'client' as const },
     { id: 'd', topic: '', question: 'D', why: '', timing: 'call' as const, answered: false, answer: '' },
+    { id: 'e', kind: 'idea' as const, topic: '', question: 'E', why: '', timing: 'before' as const, answered: false, answer: '' },
   ];
   assert.deepEqual(visibleTo(qs).map((q) => q.id), ['a', 'c']);
 });

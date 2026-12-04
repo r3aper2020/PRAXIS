@@ -59,7 +59,7 @@ export const linkExpired = (expiresAt: Timestamp | undefined, now = Date.now()) 
 
 /** Questions the client may see: pre-call ones not already answered by the team. */
 export const visibleTo = (questions: StoredQuestion[]) =>
-  questions.filter((q) => q.timing === 'before' && !(q.answered && q.answeredBy !== 'client'));
+  questions.filter((q) => q.timing === 'before' && q.kind !== 'idea' && !(q.answered && q.answeredBy !== 'client'));
 
 async function resolve(token: string) {
   if (!TOKEN.test(token)) return null;

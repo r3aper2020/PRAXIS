@@ -563,8 +563,8 @@ function Overview({
   const state = followUpState(i);
   const d = i.discovery;
   const qs = d?.status === 'ready' ? (d.questions ?? []) : [];
-  const before = qs.filter((q) => q.timing === 'before');
-  const onCall = qs.filter((q) => q.timing === 'call');
+  const before = qs.filter((q) => q.timing === 'before' && q.kind !== 'idea');
+  const onCall = qs.filter((q) => q.timing === 'call' && q.kind !== 'idea');
   const openBefore = before.filter((q) => !q.answered).length;
   const qn = i.questionnaire;
   const now = Date.now();

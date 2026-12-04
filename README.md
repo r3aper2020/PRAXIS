@@ -86,8 +86,11 @@ client page:
     discovery progress and key dates. At the bottom, permanent deletion of the
     person or, when they sent several, of one request (`deleteInquiry`, which
     first cancels an upcoming Cal.com call).
-  - **Discovery**: the questions Claude drafted (`draftDiscovery`, Claude Opus
-    5.5, `ANTHROPIC_API_KEY`): tick off and answer them; edit, add or remove
+  - **Discovery**: Claude's read of the request, a sketch of the first
+    prototype as it pictures it, and the questions to confirm or correct that
+    sketch (before the call, on the call), plus "Ideas to make it stronger"
+    to raise on the call (`draftDiscovery`, Claude Opus 5.5,
+    `ANTHROPIC_API_KEY`). With the questions you can: tick off and answer them; edit, add or remove
     questions; or draft again (`regenerateDiscovery`) using notes, emails and
     answers so far (your answers, edits and added questions are kept).
     Nothing is sent to the client automatically.

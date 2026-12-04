@@ -55,6 +55,8 @@ export interface Inquiry {
 /** Discovery questions drafted by Claude (functions/src/discovery.ts). */
 export interface DiscoveryQuestion {
   id: string;
+  /** 'idea': a suggestion to raise on the call that could make the prototype stronger. */
+  kind?: 'need' | 'idea';
   topic: string;
   question: string;
   why: string;
@@ -71,6 +73,8 @@ export interface DiscoveryQuestion {
 export interface Discovery {
   status: 'drafting' | 'ready' | 'failed';
   summary?: string;
+  /** The first prototype as Claude pictures it: one line per screen or step. */
+  sketch?: string[];
   flags?: string[];
   questions?: DiscoveryQuestion[];
   model?: string;

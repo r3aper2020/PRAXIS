@@ -6,6 +6,15 @@ import type { EmailPreset } from './parts';
 import { dayLabel, errorMessage, fmt, newQuestionId, type DiscoveryQuestion, type Inquiry } from './shared';
 
 const TOPIC_ORDER = [
+  'Goal of the prototype',
+  'Who uses it',
+  'Screens and steps',
+  'Data and examples',
+  'Look and feel',
+  'Fit with how they work',
+  'Showing it off',
+  'Timing and decisions',
+  // Drafts from before December 2026 used these:
   'Goals and outcomes',
   'Users and workflow',
   'Data and content',
@@ -51,8 +60,10 @@ export default function Discovery({
   const first = i.name.split(/\s+/)[0];
   const drafting = busy || d?.status === 'drafting';
 
-  const before = useMemo(() => questions.filter((q) => q.timing === 'before'), [questions]);
-  const onCall = useMemo(() => questions.filter((q) => q.timing === 'call'), [questions]);
+  const needs = useMemo(() => questions.filter((q) => q.kind !== 'idea'), [questions]);
+  const before = useMemo(() => needs.filter((q) => q.timing === 'before'), [needs]);
+  const onCall = useMemo(() => needs.filter((q) => q.timing === 'call'), [needs]);
+  const ideas = useMemo(() => questions.filter((q) => q.kind === 'idea'), [questions]);
 
   const save = async (next: DiscoveryQuestion[]) => {
     setProblem(null);
@@ -64,8 +75,11 @@ export default function Discovery({
   };
   const update = (id: string, change: Partial<DiscoveryQuestion>) => save(questions.map((q) => (q.id === id ? { ...q, ...change } : q)));
   const remove = (id: string) => save(questions.filter((q) => q.id !== id));
-  const add = (timing: DiscoveryQuestion['timing'], question: string) =>
-    save([...questions, { id: newQuestionId(), topic: 'Your questions', question, why: '', timing, answered: false, answer: '', source: 'you' }]);
+  const add = (timing: DiscoveryQuestion['timing'], question: string, kind: 'need' | 'idea' = 'need') =>
+    save([
+      ...questions,
+      { id: newQuestionId(), kind, topic: kind === 'idea' ? 'Ideas to make it stronger' : 'Your questions', question, why: '', timing, answered: false, answer: '', source: 'you' },
+    ]);
   const notify = (text: string) => {
     setFlash(text);
     setTimeout(() => setFlash(null), 4000);
@@ -103,7 +117,13 @@ export default function Discovery({
 
   const copyCallNotes = async () => {
     const open = onCall.filter((q) => !q.answered);
-    const text = [`Discovery call: ${i.name}${i.company ? `, ${i.company}` : ''}`, '', ...open.map((q) => `- ${q.question}\n  `)].join('\n');
+    const raise = ideas.filter((q) => !q.answered);
+    const text = [
+      `Discovery call: ${i.name}${i.company ? `, ${i.company}` : ''}`,
+      '',
+      ...open.map((q) => `- ${q.question}\n  `),
+      ...(raise.length ? ['', 'Ideas to raise:', ...raise.map((q) => `- ${q.question}\n  `)] : []),
+    ].join('\n');
     try {
       await navigator.clipboard.writeText(text);
       flashCopied('notes');
@@ -177,6 +197,20 @@ export default function Discovery({
             Claude's read
           </h2>
           {d.summary && <p className="mt-3 text-[0.95rem] leading-relaxed text-white/90">{d.summary}</p>}
+          {(d.sketch ?? []).length > 0 && (
+            <div className="mt-4">
+              <p className="text-xs font-medium text-white/70">First prototype, as Claude pictures it</p>
+              <ol className="mt-2 grid gap-1.5">
+                {d.sketch!.map((step, n) => (
+                  <li key={n} className="flex gap-3 text-sm leading-snug text-white/80">
+                    <span className="num mt-px grid h-5 w-5 flex-none place-items-center rounded-full bg-white/[0.07] text-[0.65rem] text-white/70">{n + 1}</span>
+                    {step}
+                  </li>
+                ))}
+              </ol>
+              <p className="mt-2 text-xs text-muted-2">The questions below are meant to confirm or correct this.</p>
+            </div>
+          )}
           {(d.flags ?? []).length > 0 && (
             <div className="mt-4">
               <p className="text-xs font-medium text-amber-200/90">Worth checking</p>
@@ -280,12 +314,27 @@ export default function Discovery({
         onRemove={remove}
         onAdd={add}
         action={
-          onCall.some((q) => !q.answered) ? (
+          onCall.some((q) => !q.answered) || ideas.some((q) => !q.answered) ? (
             <button type="button" className="btn btn-ghost btn-sm" onClick={copyCallNotes}>
               {copied === 'notes' ? 'Copied' : 'Copy as call notes'}
             </button>
           ) : null
         }
+      />
+
+      <Section
+        id="ideas-h"
+        timing="call"
+        kind="idea"
+        title="Ideas to make it stronger"
+        subtitle={`Suggestions to raise on the call. Tick the ones ${first} wants, and note what they said.`}
+        first={first}
+        list={ideas}
+        hideAnswered={hideAnswered}
+        onUpdate={update}
+        onRemove={remove}
+        onAdd={add}
+        action={null}
       />
     </div>
   );
@@ -331,9 +380,12 @@ function Section({
   onAdd,
   action,
   status,
+  kind = 'need',
 }: {
   id: string;
   timing: Timing;
+  /** Ideas are listed without topic headings, and new ones are ideas too. */
+  kind?: 'need' | 'idea';
   title: string;
   subtitle: string;
   first: string;
@@ -341,7 +393,7 @@ function Section({
   hideAnswered: boolean;
   onUpdate: (id: string, change: Partial<DiscoveryQuestion>) => void;
   onRemove: (id: string) => void;
-  onAdd: (timing: Timing, question: string) => void;
+  onAdd: (timing: Timing, question: string, kind?: 'need' | 'idea') => void;
   action: React.ReactNode;
   status?: React.ReactNode;
 }) {
@@ -354,7 +406,7 @@ function Section({
   const addIt = () => {
     const text = draft.trim();
     if (!text) return;
-    onAdd(timing, text);
+    onAdd(timing, text, kind);
     setDraft('');
     setAdding(false);
   };
@@ -373,7 +425,7 @@ function Section({
       <div className="mt-2 grid gap-4">
         {groups.map(([topic, qs]) => (
           <div key={topic}>
-            <h3 className="mt-2 text-[0.7rem] font-medium uppercase tracking-wider text-muted-2">{topic}</h3>
+            {kind === 'need' && <h3 className="mt-2 text-[0.7rem] font-medium uppercase tracking-wider text-muted-2">{topic}</h3>}
             <ul className="mt-1">
               {qs.map((q) => (
                 <QuestionRow key={q.id} q={q} first={first} onUpdate={onUpdate} onRemove={onRemove} />
@@ -384,9 +436,9 @@ function Section({
       </div>
       {adding ? (
         <div className="mt-3 rounded-lg border border-line p-3">
-          <label htmlFor={`add-${timing}`} className="text-sm text-muted">Your question</label>
+          <label htmlFor={`add-${id}`} className="text-sm text-muted">{kind === 'idea' ? 'Your idea, as a question to them' : 'Your question'}</label>
           <textarea
-            id={`add-${timing}`}
+            id={`add-${id}`}
             className="input mt-1 min-h-[3.5rem]"
             rows={2}
             maxLength={500}
@@ -412,7 +464,7 @@ function Section({
         </div>
       ) : (
         <button type="button" className="mt-2 px-1 text-sm text-accent/90 hover:text-accent" onClick={() => setAdding(true)}>
-          + Add a question
+          {kind === 'idea' ? '+ Add an idea' : '+ Add a question'}
         </button>
       )}
     </section>
@@ -526,19 +578,21 @@ function QuestionRow({
               }}
             />
             <div className="mt-2 flex flex-wrap items-center gap-2">
-              <div className="inline-flex rounded-lg border border-line p-0.5 text-xs" role="group" aria-label="When to ask">
-                {(['before', 'call'] as const).map((t) => (
-                  <button
-                    key={t}
-                    type="button"
-                    aria-pressed={timing === t}
-                    onClick={() => setTiming(t)}
-                    className={`rounded-md px-2.5 py-1 ${timing === t ? 'bg-white/10 text-white' : 'text-muted hover:text-white'}`}
-                  >
-                    {t === 'before' ? 'Before the call' : 'On the call'}
-                  </button>
-                ))}
-              </div>
+              {q.kind !== 'idea' && (
+                <div className="inline-flex rounded-lg border border-line p-0.5 text-xs" role="group" aria-label="When to ask">
+                  {(['before', 'call'] as const).map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      aria-pressed={timing === t}
+                      onClick={() => setTiming(t)}
+                      className={`rounded-md px-2.5 py-1 ${timing === t ? 'bg-white/10 text-white' : 'text-muted hover:text-white'}`}
+                    >
+                      {t === 'before' ? 'Before the call' : 'On the call'}
+                    </button>
+                  ))}
+                </div>
+              )}
               <button type="button" className="btn btn-primary btn-sm" onClick={commitEdit} disabled={!wording.trim()}>
                 Save
               </button>

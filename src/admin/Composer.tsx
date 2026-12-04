@@ -185,7 +185,7 @@ function Composer({
     canOfferBooking && (preset?.includeBooking ?? (i.intent === 'call' && !preset?.includeQuestionnaire)),
   );
   // "Answer the questions": offered while there are pre-call questions the team has not answered.
-  const openBefore = (i.discovery?.questions ?? []).filter((q) => q.timing === 'before' && !(q.answered && q.answeredBy !== 'client')).length;
+  const openBefore = (i.discovery?.questions ?? []).filter((q) => q.timing === 'before' && q.kind !== 'idea' && !(q.answered && q.answeredBy !== 'client')).length;
   const canOfferQuestions = openBefore > 0;
   const [includeQuestionnaire, setIncludeQuestionnaire] = useState(canOfferQuestions && !!preset?.includeQuestionnaire);
 
