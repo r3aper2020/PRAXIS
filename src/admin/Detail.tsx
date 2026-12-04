@@ -20,6 +20,16 @@ import {
   type StatusId,
 } from './shared';
 
+/** Cal.com's own pages for a booking. Whatever is changed there comes back through the webhook. */
+const calLinks = (uid: string) => {
+  const id = encodeURIComponent(uid);
+  return {
+    view: `https://app.cal.com/booking/${id}`,
+    reschedule: `https://app.cal.com/reschedule/${id}`,
+    cancel: `https://app.cal.com/booking/${id}?cancel=true`,
+  };
+};
+
 /** One inquiry: contact, status, follow-up, booking, message, email, notes and history. */
 export default function Detail({
   inquiry: i,
@@ -162,11 +172,27 @@ export default function Detail({
           <p className="label-muted">{i.booking.status === 'booked' ? 'Discovery call booked' : 'Discovery call canceled'}</p>
           <p className={`mt-1 text-lg ${i.booking.status === 'cancelled' ? 'text-muted line-through' : 'text-white'}`}>{fmt(i.booking.startTime) || 'Time not given'}</p>
           {i.booking.timeZone && <p className="text-xs text-muted-2">Their time zone: {i.booking.timeZone}</p>}
-          <p className="mt-2 flex flex-wrap gap-x-4 text-sm">
-            {i.booking.meetingUrl && i.booking.status === 'booked' && (
-              <a className="link" href={i.booking.meetingUrl} target="_blank" rel="noopener">Join link</a>
-            )}
-            <a className="link" href={`https://app.cal.com/booking/${encodeURIComponent(i.booking.uid)}`} target="_blank" rel="noopener">Open in Cal.com</a>
+          {i.booking.status === 'booked' && (
+            <div className="mt-3 flex flex-wrap gap-2">
+              {i.booking.meetingUrl && (
+                <a className="btn btn-primary btn-sm" href={i.booking.meetingUrl} target="_blank" rel="noopener">
+                  Join call
+                </a>
+              )}
+              <a className="btn btn-ghost btn-sm" href={calLinks(i.booking.uid).reschedule} target="_blank" rel="noopener">
+                Reschedule
+              </a>
+              <a className="btn btn-ghost btn-sm text-red-200 hover:text-red-100" href={calLinks(i.booking.uid).cancel} target="_blank" rel="noopener">
+                Cancel call
+              </a>
+            </div>
+          )}
+          <p className="mt-3 text-xs text-muted-2">
+            {i.booking.status === 'booked' ? 'Reschedule and cancel open Cal.com, which emails them the change. ' : ''}
+            Changes made in Cal.com update here automatically.{' '}
+            <a className="link" href={calLinks(i.booking.uid).view} target="_blank" rel="noopener">
+              Open in Cal.com
+            </a>
           </p>
         </div>
       )}
