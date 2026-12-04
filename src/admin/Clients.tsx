@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { User } from 'firebase/auth';
 import { collection, doc, onSnapshot, orderBy, query } from 'firebase/firestore';
 import { firebase } from '../lib/firebase';
 import Discovery from './Discovery';
-import Emails from './Emails';
+import ComposerPanel, { splitButtons } from './Composer';
 import { BookingCard, DeleteInquiry, DeletePerson, FollowUp, NoteBox, Pill, sourceRows, type EmailPreset } from './parts';
 import {
   agoDate,
@@ -28,12 +28,13 @@ import {
 /**
  * Clients: the admin's home. Everyone who sends an idea or books a call is a
  * person here (grouped by email). Each person has one page with tabs:
- * Overview, Discovery, Emails and Notes & history. When someone has
+ * Overview, Discovery and Notes & history (emails are written in a panel
+ * that slides over the page, and their replies are in Gmail). When someone has
  * sent more than one request, a switcher picks which one the page works on.
  */
 
-export type Tab = 'overview' | 'discovery' | 'emails' | 'history';
-export const TABS: Tab[] = ['overview', 'discovery', 'emails', 'history'];
+export type Tab = 'overview' | 'discovery' | 'history';
+export const TABS: Tab[] = ['overview', 'discovery', 'history'];
 
 export const PEOPLE_FILTERS: { id: string; label: string; test: (p: Person) => boolean }[] = [
   { id: 'all', label: 'All', test: () => true },
@@ -258,7 +259,8 @@ function ClientPage({
 }) {
   const [timeline, setTimeline] = useState<Record<string, Entry[]>>({});
   const [composeKey, setComposeKey] = useState(0);
-  const [focusComposer, setFocusComposer] = useState(false);
+  const [composerOpen, setComposerOpen] = useState(false);
+  const closeComposer = useCallback(() => setComposerOpen(false), []);
   const [preset, setPreset] = useState<EmailPreset | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
   const by = user.email ?? '';
@@ -291,20 +293,19 @@ function ClientPage({
   const entries = Object.values(timeline)
     .flat()
     .sort((a, b) => (b.at?.toMillis() ?? Date.now()) - (a.at?.toMillis() ?? Date.now()));
-  const emails = entries.filter((e) => e.type === 'email');
   const discoveryOpen = (current.discovery?.questions ?? []).filter((q) => !q.answered).length;
 
-  // Opening the Emails tab some other way should not jump to the composer.
-  useEffect(() => {
-    if (tab !== 'emails') setFocusComposer(false);
-  }, [tab]);
-
+  // A preset (a quick action elsewhere on the page) starts a fresh draft;
+  // the plain "Email" button reopens whatever draft is there.
   const startEmail = (withPreset: EmailPreset | null = null) => {
-    setPreset(withPreset);
-    setComposeKey((k) => k + 1);
-    setFocusComposer(true);
-    setTab('emails');
+    if (withPreset) {
+      setPreset(withPreset);
+      setComposeKey((k) => k + 1);
+    }
+    setComposerOpen(true);
   };
+  // contact@'s Gmail, searched for everything to and from them.
+  const gmail = `https://mail.google.com/mail/?authuser=${encodeURIComponent('contact@praxis-rpt.com')}#search/${encodeURIComponent(p.email)}`;
 
   const tabs: { id: Tab; label: string; short?: string; badge?: string }[] = [
     { id: 'overview', label: 'Overview' },
@@ -313,8 +314,7 @@ function ClientPage({
       label: 'Discovery',
       badge: current.discovery?.status === 'ready' && discoveryOpen ? String(discoveryOpen) : current.discovery?.status === 'drafting' ? '…' : undefined,
     },
-    { id: 'emails', label: 'Emails', badge: emails.length ? String(emails.length) : undefined },
-    { id: 'history', label: 'Notes & history', short: 'Notes' },
+    { id: 'history', label: 'Notes & history' },
   ];
 
   return (
@@ -335,9 +335,14 @@ function ClientPage({
             <a className="link" href={`mailto:${p.email}`}>{p.email}</a>
           </p>
         </div>
-        <button type="button" className="btn btn-primary btn-sm w-full sm:w-auto" onClick={() => startEmail()}>
-          Email {first}
-        </button>
+        <div className="flex w-full gap-2 sm:w-auto">
+          <a className="btn btn-ghost btn-sm flex-1 sm:flex-none" href={gmail} target="_blank" rel="noopener" title={`Everything to and from ${p.email} in contact@'s Gmail`}>
+            Open in Gmail
+          </a>
+          <button type="button" className="btn btn-primary btn-sm flex-1 sm:flex-none" onClick={() => startEmail()}>
+            Email {first}
+          </button>
+        </div>
       </header>
 
       {several && (
@@ -415,26 +420,6 @@ function ClientPage({
 
         {tab === 'discovery' && <Discovery key={current.id} inquiry={current} by={by} onEmail={(withPreset) => startEmail(withPreset)} />}
 
-        {tab === 'emails' && (
-          <Emails
-            person={p}
-            inquiry={current}
-            entries={entries}
-            requestLabel={several ? (id) => requestLabel(p.inquiries.find((i) => i.id === id) ?? current) : null}
-            profile={profile}
-            onProfile={onProfile}
-            preset={preset}
-            composeKey={composeKey}
-            focus={focusComposer}
-            onSent={() => {
-              setPreset(null);
-              setFocusComposer(false);
-              setComposeKey((k) => k + 1);
-              setFlash(`Email sent to ${p.email}.`);
-            }}
-          />
-        )}
-
         {tab === 'history' && (
           <div className="grid gap-6">
             <NoteBox inquiry={current} by={by} />
@@ -442,6 +427,21 @@ function ClientPage({
           </div>
         )}
       </div>
+      <ComposerPanel
+        open={composerOpen}
+        onClose={closeComposer}
+        inquiry={current}
+        profile={profile}
+        onProfile={onProfile}
+        preset={preset}
+        composeKey={composeKey}
+        onSent={() => {
+          setComposerOpen(false);
+          setPreset(null);
+          setComposeKey((k) => k + 1);
+          setFlash(`Email sent to ${p.email}. It's in Notes & history.`);
+        }}
+      />
     </article>
   );
 }
@@ -874,6 +874,28 @@ function History({ entries, label }: { entries: Entry[]; label: ((inquiryId: str
   );
 }
 
+/** An email on the history: which buttons it carried, and the message on request. */
+function EmailDetails({ text }: { text: string }) {
+  const { body, buttons } = splitButtons(text);
+  return (
+    <div className="mt-1">
+      {buttons.length > 0 && (
+        <div className="mb-1 flex flex-wrap gap-1.5">
+          {buttons.map((b) => (
+            <span key={b} className="rounded-md bg-accent/15 px-2 py-0.5 text-[0.7rem] font-medium text-accent">
+              {b} button
+            </span>
+          ))}
+        </div>
+      )}
+      <details>
+        <summary className="cursor-pointer text-xs text-accent">Show message</summary>
+        <p className="mt-1.5 whitespace-pre-wrap rounded-md bg-white/[0.03] px-3 py-2 text-sm leading-relaxed text-white/80">{body}</p>
+      </details>
+    </div>
+  );
+}
+
 function HistoryRow({ entry: e, request, showDay = false }: { entry: Entry; request: string | null; showDay?: boolean }) {
   const style = ENTRY_STYLE[e.type] ?? ENTRY_STYLE.status;
   const when = e.at ? (showDay ? agoDate(e.at.toDate()) : timeLabel.format(e.at.toDate())) : 'now';
@@ -893,12 +915,7 @@ function HistoryRow({ entry: e, request, showDay = false }: { entry: Entry; requ
           </p>
           <span className="num flex-none text-xs text-muted-2">{when}</span>
         </div>
-        {e.type === 'email' && (
-          <details className="mt-1">
-            <summary className="cursor-pointer text-xs text-accent">Show message</summary>
-            <p className="mt-1.5 whitespace-pre-wrap rounded-md bg-white/[0.03] px-3 py-2 text-sm text-white/80">{e.text}</p>
-          </details>
-        )}
+        {e.type === 'email' && <EmailDetails text={e.text} />}
         <p className="mt-0.5 text-xs text-muted-2">
           {who}
           {request ? ` · ${request}` : ''}

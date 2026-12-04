@@ -1,21 +1,16 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { addDoc, collection, deleteDoc, doc, onSnapshot, serverTimestamp, updateDoc } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import { firebase } from '../lib/firebase';
 import type { EmailPreset } from './parts';
-import { dateTime, errorMessage, type Activity, type AdminProfile, type Inquiry, type Person } from './shared';
+import { errorMessage, type AdminProfile, type Inquiry } from './shared';
 
 /**
- * The Emails tab: what Praxis RPT has sent this person (emails from the
- * admin and the automatic confirmation) as one thread, with the composer
- * under it. Their replies live in Gmail (contact@), one click away.
- * Quick starts fill the composer; admins can save their own.
+ * The email composer, as a panel that slides over the client page (full
+ * screen on phones) so writing never takes you away from where you were.
+ * Closing it keeps the draft until it is sent or something new is started.
+ * Quick starts fill it in; admins can save their own (emailTemplates).
  */
-
-type Entry = Activity & { inquiryId: string };
-
-/** The shared inbox replies go to. */
-const CONTACT = 'contact@praxis-rpt.com';
 
 interface QuickStart {
   id: string;
@@ -69,7 +64,7 @@ const BUTTON_TAGS: Record<string, string> = {
 };
 
 /** Splits the "[Book a call button]" tags the server appends into labels. */
-function splitButtons(text: string): { body: string; buttons: string[] } {
+export function splitButtons(text: string): { body: string; buttons: string[] } {
   const m = text.match(/\n*((?:\[[^\]\n]+ button\]\s*)+)$/);
   if (!m) return { body: text, buttons: [] };
   const buttons = (m[1].match(/\[[^\]]+ button\]/g) ?? []).map((t) => BUTTON_TAGS[t] ?? t.slice(1, -1));
@@ -79,45 +74,27 @@ function splitButtons(text: string): { body: string; buttons: string[] } {
 const fill = (text: string, i: Inquiry) =>
   text.replace(/\{first\}/g, i.name.split(/\s+/)[0]).replace(/\{company\}/g, i.company || 'your company');
 
-interface Message {
-  key: string;
-  side: 'us' | 'auto';
-  who: string;
-  at: Date | null;
-  subject: string;
-  body: string;
-  buttons: string[];
-  inquiryId: string;
-  note?: string;
-}
 
-export default function Emails({
-  person: p,
-  inquiry: current,
-  entries,
-  requestLabel,
+export default function ComposerPanel({
+  open,
+  onClose,
+  inquiry,
   profile,
   onProfile,
   preset,
   composeKey,
-  focus,
   onSent,
 }: {
-  person: Person;
+  open: boolean;
+  onClose: () => void;
   inquiry: Inquiry;
-  entries: Entry[];
-  requestLabel: ((inquiryId: string) => string) | null;
   profile: AdminProfile;
   onProfile: (p: Partial<AdminProfile>) => void;
   preset: EmailPreset | null;
-  /** Changes when the composer should start over (a new preset, or after sending). */
+  /** Changes when the draft should start over (a new preset, or after sending). */
   composeKey: number;
-  /** Bring the composer into view (it was opened from another tab). */
-  focus: boolean;
   onSent: () => void;
 }) {
-  const first = p.name.split(/\s+/)[0];
-  const [showAll, setShowAll] = useState(false);
   const [saved, setSaved] = useState<QuickStart[]>([]);
 
   useEffect(
@@ -132,155 +109,45 @@ export default function Emails({
     [],
   );
 
-  const messages = useMemo(() => {
-    const list: Message[] = entries
-      .filter((e) => e.type === 'email')
-      .map((e) => {
-        const { body, buttons } = splitButtons(e.text);
-        const mine = e.by.toLowerCase() === profile.email.toLowerCase();
-        return {
-          key: `${e.inquiryId}-${e.id}`,
-          side: e.auto ? ('auto' as const) : ('us' as const),
-          who: e.auto ? 'Automatic email' : mine ? (profile.displayName ? `${profile.displayName} (you)` : 'You') : e.by.split('@')[0],
-          at: e.at?.toDate() ?? null,
-          subject: e.subject ?? '',
-          body,
-          buttons,
-          inquiryId: e.inquiryId,
-        };
-      });
-    // Requests from before confirmations were logged: show that one was sent.
-    for (const i of p.inquiries) {
-      if (i.emails?.confirmation && !entries.some((e) => e.auto && e.inquiryId === i.id))
-        list.push({
-          key: `${i.id}-confirmation`,
-          side: 'auto',
-          who: 'Automatic email',
-          at: i.createdAt?.toDate() ?? null,
-          subject: `Confirmation of their ${i.intent === 'call' ? 'call request' : 'idea'}`,
-          body: '',
-          buttons: [],
-          inquiryId: i.id,
-          note: 'Sent when they reached out. No copy was kept for requests from before December 4.',
-        });
-    }
-    return list.sort((a, b) => (a.at?.getTime() ?? Date.now()) - (b.at?.getTime() ?? Date.now()));
-  }, [entries, p.inquiries, profile.email, profile.displayName]);
-
-  const hidden = showAll ? 0 : Math.max(0, messages.length - 6);
-  const shown = messages.slice(hidden);
-  // contact@'s Gmail, searched for everything to and from them.
-  const gmail = `https://mail.google.com/mail/?authuser=${encodeURIComponent(CONTACT)}#search/${encodeURIComponent(p.email)}`;
+  // Esc closes; the page behind does not scroll while the panel is open.
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && closeRef.current();
+    window.addEventListener('keydown', onKey);
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      document.body.style.overflow = overflow;
+    };
+  }, [open]);
 
   return (
-    <div className="grid gap-6">
-      <section aria-label={`Emails with ${first}`}>
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          <p className="text-sm text-muted">What we've sent {first}. Their replies are in Gmail.</p>
-          <a className="btn btn-ghost btn-sm" href={gmail} target="_blank" rel="noopener">
-            Open in Gmail
-            <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M6 3h7v7M13 3L5.5 10.5M11 9.5V13H3V5h3.5" />
-            </svg>
-          </a>
-        </div>
-        {messages.length === 0 ? (
-          <p className="rounded-xl border border-dashed border-line px-4 py-6 text-center text-sm text-muted">
-            No emails with {first} yet. Write the first one below.
-          </p>
-        ) : (
-          <>
-            {hidden > 0 && (
-              <button type="button" className="link mb-3 text-sm" onClick={() => setShowAll(true)}>
-                Show {hidden} earlier email{hidden === 1 ? '' : 's'}
-              </button>
-            )}
-            <ol className="grid gap-3">
-              {shown.map((m) => (
-                <MessageCard key={m.key} m={m} first={first} request={requestLabel ? requestLabel(m.inquiryId) : null} />
-              ))}
-            </ol>
-          </>
-        )}
-      </section>
-
-      <Composer
-        key={`${current.id}-${composeKey}`}
-        inquiry={current}
-        profile={profile}
-        onProfile={onProfile}
-        preset={preset}
-        quickStarts={[...BUILT_IN, ...saved]}
-        focus={focus}
-        onSent={onSent}
-      />
+    <div className={`fixed inset-0 z-40 ${open ? '' : 'pointer-events-none'}`} inert={!open}>
+      <div className={`absolute inset-0 bg-black/60 transition-opacity duration-200 ${open ? 'opacity-100' : 'opacity-0'}`} onClick={onClose} aria-hidden="true" />
+      <aside
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="composer-h"
+        className={`absolute inset-y-0 right-0 w-full overflow-y-auto overscroll-contain bg-ink-2 p-5 shadow-2xl transition-transform duration-200 ease-out sm:max-w-xl sm:border-l sm:border-line sm:p-7 ${open ? 'translate-x-0' : 'translate-x-full'}`}
+      >
+        <Composer
+          key={`${inquiry.id}-${composeKey}`}
+          inquiry={inquiry}
+          profile={profile}
+          onProfile={onProfile}
+          preset={preset}
+          quickStarts={[...BUILT_IN, ...saved]}
+          open={open}
+          onClose={onClose}
+          onSent={onSent}
+        />
+      </aside>
     </div>
   );
 }
-
-/* ------------------------------------------------------------ Thread */
-
-function MessageCard({ m, first, request }: { m: Message; first: string; request: string | null }) {
-  const long = m.body.length > 700 || m.body.split('\n').length > 12;
-  const [open, setOpen] = useState(false);
-  const tone = m.side === 'auto' ? 'border-dashed border-line' : 'border-accent/25 bg-accent/[0.04]';
-  const initials = m.who
-    .replace(/\(you\)/, '')
-    .trim()
-    .split(/\s+/)
-    .map((w) => w[0])
-    .join('')
-    .slice(0, 2)
-    .toUpperCase();
-  return (
-    <li className={`rounded-xl border p-4 ${tone}`}>
-      <div className="flex items-start gap-3">
-        <span
-          className={`grid h-8 w-8 flex-none place-items-center rounded-full text-[0.7rem] font-medium ${m.side === 'auto' ? 'bg-white/[0.05] text-muted' : 'bg-accent/20 text-accent'}`}
-          aria-hidden="true"
-        >
-          {m.side === 'auto' ? (
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-              <rect x="3" y="5" width="18" height="14" rx="2" />
-              <path d="M3 7l9 6 9-6" />
-            </svg>
-          ) : (
-            initials
-          )}
-        </span>
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
-            <span className="text-sm text-white">{m.who}</span>
-            <span className="text-xs text-muted-2">to {first}</span>
-            <span className="num ml-auto text-xs text-muted-2">{m.at ? dateTime.format(m.at) : 'now'}</span>
-          </div>
-          {m.subject && <p className="mt-0.5 text-sm font-medium text-white/80">{m.subject}</p>}
-          {m.body && (
-            <p className={`mt-2 whitespace-pre-wrap text-sm leading-relaxed text-white/85 ${long && !open ? 'line-clamp-[12]' : ''}`}>{m.body}</p>
-          )}
-          {long && (
-            <button type="button" className="link mt-1 text-xs" onClick={() => setOpen((o) => !o)}>
-              {open ? 'Show less' : 'Show all'}
-            </button>
-          )}
-          {m.note && <p className="mt-1 text-xs text-muted">{m.note}</p>}
-          {(m.buttons.length > 0 || request) && (
-            <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-              {m.buttons.map((b) => (
-                <span key={b} className="rounded-md bg-accent/15 px-2 py-0.5 text-[0.7rem] font-medium text-accent">
-                  {b} button
-                </span>
-              ))}
-              {request && <span className="text-xs text-muted-2">{request}</span>}
-            </div>
-          )}
-        </div>
-      </div>
-    </li>
-  );
-}
-
-/* ------------------------------------------------------------ Composer */
 
 function Composer({
   inquiry: i,
@@ -288,7 +155,8 @@ function Composer({
   onProfile,
   preset,
   quickStarts,
-  focus,
+  open,
+  onClose,
   onSent,
 }: {
   inquiry: Inquiry;
@@ -296,7 +164,8 @@ function Composer({
   onProfile: (p: Partial<AdminProfile>) => void;
   preset: EmailPreset | null;
   quickStarts: QuickStart[];
-  focus: boolean;
+  open: boolean;
+  onClose: () => void;
   onSent: () => void;
 }) {
   const first = i.name.split(/\s+/)[0];
@@ -308,7 +177,6 @@ function Composer({
   const [name, setName] = useState(profile.displayName);
   const [saving, setSaving] = useState<null | string>(null);
   const bodyRef = useRef<HTMLTextAreaElement>(null);
-  const boxRef = useRef<HTMLElement>(null);
 
   // "Book a call": offered when there is a booking link and no upcoming call.
   const hasUpcomingCall = i.booking?.status === 'booked' && !!i.booking.startTime && i.booking.startTime.toMillis() > Date.now();
@@ -321,15 +189,16 @@ function Composer({
   const canOfferQuestions = openBefore > 0;
   const [includeQuestionnaire, setIncludeQuestionnaire] = useState(canOfferQuestions && !!preset?.includeQuestionnaire);
 
+  // Opening the panel puts the cursor at the end of the message.
   useEffect(() => {
-    if (!focus) return;
-    boxRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (!open) return;
     const t = bodyRef.current;
-    if (t) {
-      t.focus({ preventScroll: true });
-      t.setSelectionRange(t.value.length, t.value.length);
-    }
-  }, [focus]);
+    const id = window.setTimeout(() => {
+      t?.focus({ preventScroll: true });
+      t?.setSelectionRange(t.value.length, t.value.length);
+    }, 200);
+    return () => window.clearTimeout(id);
+  }, [open]);
 
   const applyQuickStart = (q: QuickStart) => {
     setSubject(fill(q.subject, i));
@@ -408,11 +277,24 @@ function Composer({
   };
 
   return (
-    <section ref={boxRef} className="card scroll-mt-4 p-4 sm:p-5" aria-label={`Email ${i.name}`}>
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h2 className="text-lg">Email {first}</h2>
+    <div>
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <h2 id="composer-h" className="text-xl">Email {first}</h2>
+          <p className="mt-0.5 text-xs text-muted-2">To {i.email}</p>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          className="-mr-1 grid h-9 w-9 flex-none place-items-center rounded-lg text-muted hover:bg-white/[0.06] hover:text-white"
+          aria-label="Close. Your draft is kept."
+          title="Close (Esc). Your draft is kept."
+        >
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+            <path d="M4 4l8 8M12 4l-8 8" />
+          </svg>
+        </button>
       </div>
-      <p className="mt-1 text-xs text-muted-2">To {i.email}</p>
 
       <div className="mt-4 flex flex-wrap items-center gap-1.5" aria-label="Quick starts">
         <span className="mr-1 text-xs text-muted-2">Quick start</span>
@@ -442,8 +324,8 @@ function Composer({
       <textarea
         id="body"
         ref={bodyRef}
-        className="input mt-1 min-h-[11rem]"
-        rows={9}
+        className="input mt-1 min-h-[14rem]"
+        rows={11}
         maxLength={20000}
         value={body}
         onChange={(e) => setBody(e.target.value)}
@@ -531,6 +413,6 @@ function Composer({
         )}
       </div>
       <p className="mt-3 text-xs text-muted-2">Sent in your branded design. Replies, and a copy, go to contact@praxis-rpt.com.</p>
-    </section>
+    </div>
   );
 }

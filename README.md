@@ -78,7 +78,7 @@ client page:
 - **Clients** (the home): everyone who sent an idea or booked a call, grouped by
   email, marked Client once any of their requests is Won (otherwise Lead), with
   filters (Needs attention, Leads, Clients, Closed). Each person has one page
-  with tabs, and a switcher when they have sent more than one request:
+  with three tabs, and a switcher when they have sent more than one request:
   - **Overview**: a clickable stage bar; Next up (an upcoming call, new
     requests, due follow-ups, answers that came in, questions to send); what
     they asked for and where it came from; notes and recent activity; the
@@ -100,14 +100,16 @@ client page:
       `questionnaires` collection.
     - **Paste their email reply**: Claude matches a pasted reply to the
       questions (`extractAnswers`, saves nothing); you check and save.
-  - **Emails**: everything Praxis RPT has sent them (emails from the admin
-    and the automatic confirmation) as a thread, and "Open in Gmail" for
-    their replies (contact@'s Gmail, searched for their address). Write in the
-    branded template (`sendLeadEmail`, from `EMAIL_FROM`, replies and a copy
-    to `CONTACT_EMAIL`, optional "Book a call" and "Answer the questions"
-    buttons). Quick starts fill the composer; admins can save their own
-    (`emailTemplates` collection).
-  - **Notes & history**: private notes and a day-by-day history.
+  - **Notes & history**: private notes and a day-by-day history, including
+    every email sent (with the buttons it carried, and the message).
+  - **Writing an email**: "Email [name]" (and the quick actions on Overview
+    and Discovery) opens a panel over the page, full screen on phones. It
+    sends in the branded template (`sendLeadEmail`, from `EMAIL_FROM`,
+    replies and a copy to `CONTACT_EMAIL`, optional "Book a call" and
+    "Answer the questions" buttons). Quick starts fill it in; admins can
+    save their own (`emailTemplates` collection). Closing keeps the draft.
+  - **Open in Gmail**: their replies, in contact@'s Gmail searched for their
+    address.
 - **Pipeline**: the four working stages as columns, with Won and Lost as a slim
   Closed lane; drag cards between them.
 - **Calendar**: a month view of when people reached out, discovery calls and
