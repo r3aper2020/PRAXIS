@@ -59,6 +59,24 @@ service cloud.firestore {
       }
     }
 
+    // Email quick starts the admins saved (the built-in ones live in the admin code).
+    match /emailTemplates/{id} {
+      allow read, delete: if isAdmin();
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasOnly(['name', 'subject', 'body', 'includeBooking', 'includeQuestionnaire', 'by', 'updatedAt'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 60
+        && request.resource.data.subject is string
+        && request.resource.data.subject.size() <= 200
+        && request.resource.data.body is string
+        && request.resource.data.body.size() <= 20000
+        && request.resource.data.includeBooking is bool
+        && request.resource.data.includeQuestionnaire is bool
+        && request.resource.data.by == request.auth.token.email
+        && request.resource.data.updatedAt == request.time;
+    }
+
     // Everything else (rate limits, processed Cal.com events) is server-only.
     match /{document=**} {
       allow read, write: if false;

@@ -3,9 +3,11 @@ import type { User } from 'firebase/auth';
 import { collection, doc, onSnapshot, orderBy, query } from 'firebase/firestore';
 import { firebase } from '../lib/firebase';
 import Discovery from './Discovery';
-import { BookingCard, Composer, DeleteInquiry, DeletePerson, FollowUp, NoteBox, Pill, sourceRows, type EmailPreset } from './parts';
+import Emails from './Emails';
+import { BookingCard, DeleteInquiry, DeletePerson, FollowUp, NoteBox, Pill, sourceRows, type EmailPreset } from './parts';
 import {
   agoDate,
+  awaitingReply,
   dateTime,
   dayLabel,
   followUpState,
@@ -36,7 +38,7 @@ export const TABS: Tab[] = ['overview', 'discovery', 'emails', 'history'];
 
 export const PEOPLE_FILTERS: { id: string; label: string; test: (p: Person) => boolean }[] = [
   { id: 'all', label: 'All', test: () => true },
-  { id: 'attention', label: 'Attention', test: (p) => p.inquiries.some((i) => i.status === 'new' || isDue(i)) },
+  { id: 'attention', label: 'Attention', test: (p) => p.inquiries.some((i) => i.status === 'new' || isDue(i) || awaitingReply(i)) },
   { id: 'leads', label: 'Leads', test: (p) => !p.isClient && p.openInquiries > 0 },
   { id: 'clients', label: 'Clients', test: (p) => p.isClient },
   { id: 'closed', label: 'Closed', test: (p) => !p.isClient && p.openInquiries === 0 },
@@ -101,7 +103,7 @@ export default function Clients({
                   type="button"
                   role="tab"
                   aria-selected={active}
-                  title={f.id === 'attention' ? 'New requests and follow-ups due' : undefined}
+                  title={f.id === 'attention' ? 'New requests, replies to answer and follow-ups due' : undefined}
                   onClick={() => setFilter(f.id)}
                   className={`flex flex-none items-center gap-1 whitespace-nowrap border-b-2 px-1.5 py-2 text-[0.8rem] transition-colors ${active ? 'border-accent text-white' : 'border-transparent text-muted hover:text-white'}`}
                 >
@@ -175,6 +177,8 @@ export default function Clients({
 function statusLine(p: Person): { text: string; tone: string } {
   if (p.inquiries.some((i) => followUpState(i) === 'overdue')) return { text: 'Follow-up overdue', tone: 'text-red-200' };
   if (p.dueFollowUps > 0) return { text: 'Follow-up due today', tone: 'text-amber-200' };
+  const replied = p.inquiries.find(awaitingReply);
+  if (replied?.lastReplyAt) return { text: `Replied ${agoDate(replied.lastReplyAt.toDate())}`, tone: 'text-emerald-200' };
   const fresh = p.inquiries.find((i) => i.status === 'new');
   if (fresh) return { text: `New ${fresh.intent === 'call' ? 'call request' : 'idea'} · ${agoDate(p.lastContact)}`, tone: 'text-sky-200' };
   if (p.nextCall) return { text: `Call ${dayLabel.format(p.nextCall.at)}, ${timeLabel.format(p.nextCall.at)}`, tone: 'text-violet-200' };
@@ -226,6 +230,7 @@ const ENTRY_STYLE: Record<Activity['type'], { icon: IconName; tone: string }> = 
   followup: { icon: 'clock', tone: 'bg-amber-400/15 text-amber-200' },
   discovery: { icon: 'spark', tone: 'bg-emerald-400/15 text-emerald-200' },
   answers: { icon: 'note', tone: 'bg-emerald-400/15 text-emerald-200' },
+  reply: { icon: 'mail', tone: 'bg-emerald-400/15 text-emerald-200' },
 };
 
 /* ------------------------------------------------------------ Client page */
@@ -256,7 +261,8 @@ function ClientPage({
   onBack: () => void;
 }) {
   const [timeline, setTimeline] = useState<Record<string, Entry[]>>({});
-  const [composing, setComposing] = useState(false);
+  const [composeKey, setComposeKey] = useState(0);
+  const [focusComposer, setFocusComposer] = useState(false);
   const [preset, setPreset] = useState<EmailPreset | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
   const by = user.email ?? '';
@@ -289,12 +295,19 @@ function ClientPage({
   const entries = Object.values(timeline)
     .flat()
     .sort((a, b) => (b.at?.toMillis() ?? Date.now()) - (a.at?.toMillis() ?? Date.now()));
-  const emails = entries.filter((e) => e.type === 'email');
+  const emails = entries.filter((e) => e.type === 'email' || e.type === 'reply');
+  const theyWrote = p.inquiries.some(awaitingReply);
   const discoveryOpen = (current.discovery?.questions ?? []).filter((q) => !q.answered).length;
+
+  // Opening the Emails tab some other way should not jump to the composer.
+  useEffect(() => {
+    if (tab !== 'emails') setFocusComposer(false);
+  }, [tab]);
 
   const startEmail = (withPreset: EmailPreset | null = null) => {
     setPreset(withPreset);
-    setComposing(true);
+    setComposeKey((k) => k + 1);
+    setFocusComposer(true);
     setTab('emails');
   };
 
@@ -305,7 +318,7 @@ function ClientPage({
       label: 'Discovery',
       badge: current.discovery?.status === 'ready' && discoveryOpen ? String(discoveryOpen) : current.discovery?.status === 'drafting' ? '…' : undefined,
     },
-    { id: 'emails', label: 'Emails', badge: emails.length ? String(emails.length) : undefined },
+    { id: 'emails', label: 'Emails', badge: theyWrote ? 'new' : emails.length ? String(emails.length) : undefined },
     { id: 'history', label: 'Notes & history', short: 'Notes' },
   ];
 
@@ -368,7 +381,9 @@ function ClientPage({
             ) : (
               t.label
             )}
-            {t.badge && <span className="num rounded-full bg-white/10 px-1.5 text-[0.65rem] text-white/80">{t.badge}</span>}
+            {t.badge && (
+              <span className={`num rounded-full px-1.5 text-[0.65rem] ${t.badge === 'new' ? 'bg-emerald-400/20 text-emerald-200' : 'bg-white/10 text-white/80'}`}>{t.badge}</span>
+            )}
           </button>
         ))}
       </nav>
@@ -408,50 +423,23 @@ function ClientPage({
         {tab === 'discovery' && <Discovery key={current.id} inquiry={current} by={by} onEmail={(withPreset) => startEmail(withPreset)} />}
 
         {tab === 'emails' && (
-          <div className="grid gap-5">
-            {composing ? (
-              <Composer
-                key={preset?.body ?? 'blank'}
-                inquiry={current}
-                profile={profile}
-                onProfile={onProfile}
-                preset={preset}
-                onClose={() => setComposing(false)}
-                onSent={() => {
-                  setComposing(false);
-                  setFlash(`Email sent to ${p.email}.`);
-                }}
-              />
-            ) : (
-              <button type="button" className="btn btn-primary btn-sm justify-self-start" onClick={() => startEmail()}>
-                Write an email
-              </button>
-            )}
-            <div>
-              <h2 className="text-sm font-medium text-white">Sent</h2>
-              {emails.length === 0 ? (
-                <p className="mt-2 text-sm text-muted">No emails sent from here yet. Their replies arrive at contact@praxis-rpt.com.</p>
-              ) : (
-                <ul className="mt-3 divide-y divide-line overflow-hidden rounded-xl border border-line">
-                  {emails.map((e) => (
-                    <li key={`${e.inquiryId}-${e.id}`} className="px-4 py-3">
-                      <details>
-                        <summary className="flex cursor-pointer items-baseline gap-3">
-                          <span className="min-w-0 flex-1 truncate text-sm text-white/90">{e.subject || '(no subject)'}</span>
-                          <span className="num flex-none text-xs text-muted-2">{e.at ? dateTime.format(e.at.toDate()) : 'now'}</span>
-                        </summary>
-                        <p className="mt-2 whitespace-pre-wrap rounded-md bg-white/[0.03] px-3 py-2 text-sm text-white/80">{e.text}</p>
-                        <p className="mt-1 text-xs text-muted-2">
-                          By {e.by.split('@')[0]}
-                          {several ? ` · ${requestLabel(p.inquiries.find((i) => i.id === e.inquiryId) ?? current)}` : ''}
-                        </p>
-                      </details>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          </div>
+          <Emails
+            person={p}
+            inquiry={current}
+            entries={entries}
+            requestLabel={several ? (id) => requestLabel(p.inquiries.find((i) => i.id === id) ?? current) : null}
+            profile={profile}
+            onProfile={onProfile}
+            preset={preset}
+            composeKey={composeKey}
+            focus={focusComposer}
+            onSent={() => {
+              setPreset(null);
+              setFocusComposer(false);
+              setComposeKey((k) => k + 1);
+              setFlash(`Email sent to ${p.email}.`);
+            }}
+          />
         )}
 
         {tab === 'history' && (
@@ -611,6 +599,15 @@ function Overview({
       ) : (
         btn('Prepare', () => onTab('discovery'))
       ),
+    });
+  if (awaitingReply(i) && i.lastReplyAt)
+    todo.push({
+      key: 'reply',
+      icon: 'mail',
+      tone: 'bg-emerald-400/15 text-emerald-200',
+      title: `${first} replied ${relDay(i.lastReplyAt.toDate())}`,
+      detail: 'Read it and answer from the Emails tab.',
+      action: btn('Read', () => onTab('emails'), true),
     });
   if (i.status === 'new')
     todo.push({
@@ -896,9 +893,9 @@ function History({ entries, label }: { entries: Entry[]; label: ((inquiryId: str
 function HistoryRow({ entry: e, request, showDay = false }: { entry: Entry; request: string | null; showDay?: boolean }) {
   const style = ENTRY_STYLE[e.type] ?? ENTRY_STYLE.status;
   const when = e.at ? (showDay ? agoDate(e.at.toDate()) : timeLabel.format(e.at.toDate())) : 'now';
-  const who = e.by === 'website' ? 'Website' : e.by === 'client' ? 'Client, through the questions link' : e.by === 'Cal.com' || e.by === 'Claude' ? e.by : e.by.split('@')[0];
+  const who = e.type === 'reply' ? `${e.fromName || 'Client'}, by email` : e.by === 'website' ? 'Website' : e.by === 'client' ? 'Client, through the questions link' : e.by === 'Cal.com' || e.by === 'Claude' ? e.by : e.by.split('@')[0];
   const title =
-    e.type === 'email' ? `Email sent: ${e.subject ?? ''}` : e.type === 'booking' && e.startTime ? `${e.text} for ${dateTime.format(e.startTime.toDate())}` : e.text;
+    e.type === 'email' ? `${e.auto ? 'Automatic email' : 'Email sent'}: ${e.subject ?? ''}` : e.type === 'reply' ? `Their email: ${e.subject || '(no subject)'}` : e.type === 'booking' && e.startTime ? `${e.text} for ${dateTime.format(e.startTime.toDate())}` : e.text;
   return (
     <li className="flex gap-3 rounded-lg px-2 py-2 hover:bg-white/[0.02]">
       <span className={`mt-0.5 grid h-7 w-7 flex-none place-items-center rounded-full ${style.tone}`}>
@@ -912,7 +909,7 @@ function HistoryRow({ entry: e, request, showDay = false }: { entry: Entry; requ
           </p>
           <span className="num flex-none text-xs text-muted-2">{when}</span>
         </div>
-        {e.type === 'email' && (
+        {(e.type === 'email' || e.type === 'reply') && (
           <details className="mt-1">
             <summary className="cursor-pointer text-xs text-accent">Show message</summary>
             <p className="mt-1.5 whitespace-pre-wrap rounded-md bg-white/[0.03] px-3 py-2 text-sm text-white/80">{e.text}</p>

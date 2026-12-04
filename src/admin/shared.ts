@@ -46,6 +46,8 @@ export interface Inquiry {
   followUpAt?: Timestamp | null;
   followUpNote?: string;
   lastEmailAt?: Timestamp | null;
+  /** When their latest email reached us (functions/src/received.ts). */
+  lastReplyAt?: Timestamp | null;
   emails?: { confirmation?: boolean; alert?: boolean };
   discovery?: Discovery;
   /** The client's questions link (functions/src/questionnaire.ts), once created. */
@@ -79,7 +81,7 @@ export interface Discovery {
 }
 export interface Activity {
   id: string;
-  type: 'created' | 'status' | 'booking' | 'note' | 'email' | 'followup' | 'discovery' | 'answers';
+  type: 'created' | 'status' | 'booking' | 'note' | 'email' | 'followup' | 'discovery' | 'answers' | 'reply';
   text: string;
   by: string;
   at: Timestamp | null;
@@ -87,6 +89,12 @@ export interface Activity {
   reason?: string;
   subject?: string;
   to?: string;
+  /** An automatic email (the confirmation sent when they reached out). */
+  auto?: boolean;
+  /** Their email ('reply'): address, display name and Message-ID (to thread our answer). */
+  from?: string;
+  fromName?: string;
+  messageId?: string;
 }
 export interface AdminProfile {
   email: string;
@@ -125,6 +133,10 @@ export function followUpState(i: Inquiry, now = new Date()): 'overdue' | 'today'
   const today = startOfDay(now).getTime();
   return due < today ? 'overdue' : due === today ? 'today' : 'later';
 }
+/** They wrote after our last email, so the ball is in our court. */
+export const awaitingReply = (i: Inquiry) =>
+  !!i.lastReplyAt && !isClosed(i.status) && i.lastReplyAt.toMillis() > (i.lastEmailAt?.toMillis() ?? 0);
+
 export const isDue = (i: Inquiry) => {
   const s = followUpState(i);
   return s === 'overdue' || s === 'today';
@@ -182,6 +194,7 @@ export function groupPeople(items: Inquiry[], now = new Date()): Person[] {
       times.push(created);
       first = first === null ? created : Math.min(first, created);
       if (i.lastEmailAt) times.push(i.lastEmailAt.toMillis());
+      if (i.lastReplyAt) times.push(i.lastReplyAt.toMillis());
       const start = i.booking?.status === 'booked' ? i.booking.startTime?.toDate() : null;
       if (start) {
         if (start <= now) times.push(start.getTime());

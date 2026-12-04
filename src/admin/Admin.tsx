@@ -5,7 +5,7 @@ import { firebase, firebaseConfigured } from '../lib/firebase';
 import Pipeline from './Pipeline';
 import Calendar from './Calendar';
 import Clients, { PEOPLE_FILTERS, TABS, type Tab } from './Clients';
-import { isDue, type AdminProfile, type Inquiry } from './shared';
+import { groupPeople, type AdminProfile, type Inquiry } from './shared';
 
 /**
  * The private admin (/admin): a small CRM for inquiries. Google sign-in;
@@ -151,7 +151,11 @@ function Workspace({
     window.history.replaceState(null, '', url);
   }, [view, filter, person, inquiryId, tab]);
 
-  const attention = useMemo(() => (items ?? []).filter((i) => i.status === 'new' || isDue(i)).length, [items]);
+  // The same people the Clients "Attention" filter shows.
+  const attention = useMemo(() => {
+    const test = PEOPLE_FILTERS.find((f) => f.id === 'attention')!.test;
+    return groupPeople(items ?? []).filter(test).length;
+  }, [items]);
 
   /** Opens the person who sent this inquiry, on that request. */
   const open = (id: string) => {

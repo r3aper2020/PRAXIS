@@ -62,6 +62,11 @@ async function notify(id: string, v: InquiryInput): Promise<boolean> {
       : Promise.resolve(false),
   ]);
   await inquiries().doc(id).update({ 'emails.confirmation': toVisitor, 'emails.alert': toAdmins });
+  // The automatic confirmation shows on their Emails tab with the emails sent from the admin.
+  if (toVisitor)
+    await activity(id, { type: 'email', auto: true, subject: toThem.subject, text: toThem.content.paragraphs.join('\n\n'), by: 'website', to: v.email }).catch((err) =>
+      logger.error('Could not log the confirmation email', { id, err: String(err) }),
+    );
   return toVisitor;
 }
 

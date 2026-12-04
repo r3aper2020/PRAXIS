@@ -99,6 +99,13 @@
         }
       },
       {
+        "source": "/api/email-received",
+        "function": {
+          "functionId": "emailReceived",
+          "region": "us-central1"
+        }
+      },
+      {
         "source": "/api/cal-webhook",
         "function": {
           "functionId": "calWebhook",

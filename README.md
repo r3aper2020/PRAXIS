@@ -100,9 +100,19 @@ client page:
       `questionnaires` collection.
     - **Paste their email reply**: Claude matches a pasted reply to the
       questions (`extractAnswers`, saves nothing); you check and save.
-  - **Emails**: write an email in the branded template (`sendLeadEmail`, from
-    `EMAIL_FROM`, replies and a copy to `CONTACT_EMAIL`, optional "Book a call"
-    button) and see what was sent.
+  - **Emails**: the whole thread with them: emails from the admin, the
+    automatic confirmation, and their replies. Write or reply in the branded
+    template (`sendLeadEmail`, from `EMAIL_FROM`, replies and a copy to
+    `CONTACT_EMAIL`, optional "Book a call" and "Answer the questions"
+    buttons); replies thread with their email. Quick starts fill the
+    composer; admins can save their own (`emailTemplates` collection).
+    - **Their replies**: Gmail forwards a copy of mail reaching contact@ to the
+      Resend receiving address (`<anything>@<id>.resend.app`). Resend calls
+      `emailReceived` (`/api/email-received`, signed with
+      `RESEND_WEBHOOK_SECRET`), which fetches the message with
+      `RESEND_API_KEY` (needs full access) and stores the new part of it, only
+      when the sender is already a lead or client. Others are ignored. A reply
+      puts the person under "Attention" until you answer.
   - **Notes & history**: private notes and a day-by-day history.
 - **Pipeline**: the four working stages as columns, with Won and Lost as a slim
   Closed lane; drag cards between them.
