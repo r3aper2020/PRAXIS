@@ -23,7 +23,5 @@ export const CAL_WEBHOOK_SECRET = defineSecret('CAL_WEBHOOK_SECRET');
 export const CAL_API_KEY = defineSecret('CAL_API_KEY');
 /** Anthropic API key, used to draft discovery questions with Claude. */
 export const ANTHROPIC_API_KEY = defineSecret('ANTHROPIC_API_KEY');
-/** Signing secret of the Resend "email.received" webhook (functions/src/received.ts). */
-export const RESEND_WEBHOOK_SECRET = defineSecret('RESEND_WEBHOOK_SECRET');
 
 export const emulated = process.env.FUNCTIONS_EMULATOR === 'true';

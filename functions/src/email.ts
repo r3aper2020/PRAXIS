@@ -12,8 +12,6 @@ export interface Mail {
   text: string;
   html: string;
   replyTo?: string;
-  /** Extra headers, e.g. In-Reply-To and References to thread a reply. */
-  headers?: Record<string, string>;
 }
 
 /** Placeholder stored before a real key exists, so deploys work without Resend. */
@@ -30,7 +28,7 @@ export async function sendMail(apiKey: string, from: string, mail: Mail): Promis
     const res = await fetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ from, to, bcc: mail.bcc, subject: mail.subject, text: mail.text, html: mail.html, reply_to: mail.replyTo, headers: mail.headers }),
+      body: JSON.stringify({ from, to, bcc: mail.bcc, subject: mail.subject, text: mail.text, html: mail.html, reply_to: mail.replyTo }),
       signal: AbortSignal.timeout(10_000),
     });
     if (!res.ok) {

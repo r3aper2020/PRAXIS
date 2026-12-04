@@ -3,16 +3,19 @@ import { addDoc, collection, deleteDoc, doc, onSnapshot, serverTimestamp, update
 import { httpsCallable } from 'firebase/functions';
 import { firebase } from '../lib/firebase';
 import type { EmailPreset } from './parts';
-import { dateTime, dayLabel, errorMessage, type Activity, type AdminProfile, type Inquiry, type Person } from './shared';
+import { dateTime, errorMessage, type Activity, type AdminProfile, type Inquiry, type Person } from './shared';
 
 /**
- * The Emails tab: everything sent to and from this person as one thread
- * (emails from the admin, the automatic confirmation, and their replies,
- * which arrive through functions/src/received.ts), with the composer under
- * it. Quick starts fill the composer; admins can save their own.
+ * The Emails tab: what Praxis RPT has sent this person (emails from the
+ * admin and the automatic confirmation) as one thread, with the composer
+ * under it. Their replies live in Gmail (contact@), one click away.
+ * Quick starts fill the composer; admins can save their own.
  */
 
 type Entry = Activity & { inquiryId: string };
+
+/** The shared inbox replies go to. */
+const CONTACT = 'contact@praxis-rpt.com';
 
 interface QuickStart {
   id: string;
@@ -78,14 +81,13 @@ const fill = (text: string, i: Inquiry) =>
 
 interface Message {
   key: string;
-  side: 'us' | 'them' | 'auto';
+  side: 'us' | 'auto';
   who: string;
   at: Date | null;
   subject: string;
   body: string;
   buttons: string[];
   inquiryId: string;
-  messageId?: string;
   note?: string;
 }
 
@@ -132,26 +134,14 @@ export default function Emails({
 
   const messages = useMemo(() => {
     const list: Message[] = entries
-      .filter((e) => e.type === 'email' || e.type === 'reply')
+      .filter((e) => e.type === 'email')
       .map((e) => {
-        if (e.type === 'reply')
-          return {
-            key: `${e.inquiryId}-${e.id}`,
-            side: 'them' as const,
-            who: e.fromName || p.name,
-            at: e.at?.toDate() ?? null,
-            subject: e.subject ?? '',
-            body: e.text,
-            buttons: [],
-            inquiryId: e.inquiryId,
-            messageId: e.messageId,
-          };
         const { body, buttons } = splitButtons(e.text);
         const mine = e.by.toLowerCase() === profile.email.toLowerCase();
         return {
           key: `${e.inquiryId}-${e.id}`,
           side: e.auto ? ('auto' as const) : ('us' as const),
-          who: e.auto ? 'Automatic email' : mine ? `${profile.displayName || 'You'} (you)` : e.by.split('@')[0],
+          who: e.auto ? 'Automatic email' : mine ? (profile.displayName ? `${profile.displayName} (you)` : 'You') : e.by.split('@')[0],
           at: e.at?.toDate() ?? null,
           subject: e.subject ?? '',
           body,
@@ -175,16 +165,25 @@ export default function Emails({
         });
     }
     return list.sort((a, b) => (a.at?.getTime() ?? Date.now()) - (b.at?.getTime() ?? Date.now()));
-  }, [entries, p.inquiries, p.name, profile.email, profile.displayName]);
+  }, [entries, p.inquiries, profile.email, profile.displayName]);
 
   const hidden = showAll ? 0 : Math.max(0, messages.length - 6);
   const shown = messages.slice(hidden);
-  const last = messages[messages.length - 1];
-  const replyTo = last?.side === 'them' ? last : null;
+  // contact@'s Gmail, searched for everything to and from them.
+  const gmail = `https://mail.google.com/mail/?authuser=${encodeURIComponent(CONTACT)}#search/${encodeURIComponent(p.email)}`;
 
   return (
     <div className="grid gap-6">
       <section aria-label={`Emails with ${first}`}>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <p className="text-sm text-muted">What we've sent {first}. Their replies are in Gmail.</p>
+          <a className="btn btn-ghost btn-sm" href={gmail} target="_blank" rel="noopener">
+            Open in Gmail
+            <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M6 3h7v7M13 3L5.5 10.5M11 9.5V13H3V5h3.5" />
+            </svg>
+          </a>
+        </div>
         {messages.length === 0 ? (
           <p className="rounded-xl border border-dashed border-line px-4 py-6 text-center text-sm text-muted">
             No emails with {first} yet. Write the first one below.
@@ -198,14 +197,11 @@ export default function Emails({
             )}
             <ol className="grid gap-3">
               {shown.map((m) => (
-                <MessageCard key={m.key} m={m} first={first} name={p.name} request={requestLabel ? requestLabel(m.inquiryId) : null} />
+                <MessageCard key={m.key} m={m} first={first} request={requestLabel ? requestLabel(m.inquiryId) : null} />
               ))}
             </ol>
           </>
         )}
-        <p className="mt-3 text-xs text-muted-2">
-          {first}'s emails to contact@praxis-rpt.com show here. Emails you write in Gmail don't, so reply from here to keep the whole thread.
-        </p>
       </section>
 
       <Composer
@@ -214,7 +210,6 @@ export default function Emails({
         profile={profile}
         onProfile={onProfile}
         preset={preset}
-        replyTo={replyTo}
         quickStarts={[...BUILT_IN, ...saved]}
         focus={focus}
         onSent={onSent}
@@ -225,12 +220,13 @@ export default function Emails({
 
 /* ------------------------------------------------------------ Thread */
 
-function MessageCard({ m, first, name, request }: { m: Message; first: string; name: string; request: string | null }) {
+function MessageCard({ m, first, request }: { m: Message; first: string; request: string | null }) {
   const long = m.body.length > 700 || m.body.split('\n').length > 12;
   const [open, setOpen] = useState(false);
-  const tone =
-    m.side === 'them' ? 'border-line bg-white/[0.035]' : m.side === 'auto' ? 'border-dashed border-line' : 'border-accent/25 bg-accent/[0.04]';
-  const initials = (m.side === 'them' ? name : m.who)
+  const tone = m.side === 'auto' ? 'border-dashed border-line' : 'border-accent/25 bg-accent/[0.04]';
+  const initials = m.who
+    .replace(/\(you\)/, '')
+    .trim()
     .split(/\s+/)
     .map((w) => w[0])
     .join('')
@@ -240,7 +236,7 @@ function MessageCard({ m, first, name, request }: { m: Message; first: string; n
     <li className={`rounded-xl border p-4 ${tone}`}>
       <div className="flex items-start gap-3">
         <span
-          className={`grid h-8 w-8 flex-none place-items-center rounded-full text-[0.7rem] font-medium ${m.side === 'them' ? 'bg-white/10 text-white' : m.side === 'auto' ? 'bg-white/[0.05] text-muted' : 'bg-accent/20 text-accent'}`}
+          className={`grid h-8 w-8 flex-none place-items-center rounded-full text-[0.7rem] font-medium ${m.side === 'auto' ? 'bg-white/[0.05] text-muted' : 'bg-accent/20 text-accent'}`}
           aria-hidden="true"
         >
           {m.side === 'auto' ? (
@@ -255,7 +251,7 @@ function MessageCard({ m, first, name, request }: { m: Message; first: string; n
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
             <span className="text-sm text-white">{m.who}</span>
-            <span className="text-xs text-muted-2">{m.side === 'them' ? 'to Praxis RPT' : `to ${first}`}</span>
+            <span className="text-xs text-muted-2">to {first}</span>
             <span className="num ml-auto text-xs text-muted-2">{m.at ? dateTime.format(m.at) : 'now'}</span>
           </div>
           {m.subject && <p className="mt-0.5 text-sm font-medium text-white/80">{m.subject}</p>}
@@ -291,7 +287,6 @@ function Composer({
   profile,
   onProfile,
   preset,
-  replyTo,
   quickStarts,
   focus,
   onSent,
@@ -300,16 +295,12 @@ function Composer({
   profile: AdminProfile;
   onProfile: (p: Partial<AdminProfile>) => void;
   preset: EmailPreset | null;
-  /** Their latest email, when it is the last one in the thread. */
-  replyTo: Message | null;
   quickStarts: QuickStart[];
   focus: boolean;
   onSent: () => void;
 }) {
   const first = i.name.split(/\s+/)[0];
-  const [replying, setReplying] = useState(!!replyTo && !preset);
-  const reSubject = replyTo ? `Re: ${replyTo.subject.replace(/^(re:\s*)+/i, '')}`.trim() : '';
-  const [subject, setSubject] = useState(preset?.subject ?? (replying ? reSubject : i.intent === 'call' ? 'Your discovery call with Praxis RPT' : 'Your idea'));
+  const [subject, setSubject] = useState(preset?.subject ?? (i.intent === 'call' ? 'Your discovery call with Praxis RPT' : 'Your idea'));
   const [body, setBody] = useState(preset?.body ?? `Hi ${first},\n\n`);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -323,7 +314,7 @@ function Composer({
   const hasUpcomingCall = i.booking?.status === 'booked' && !!i.booking.startTime && i.booking.startTime.toMillis() > Date.now();
   const canOfferBooking = Boolean(import.meta.env.PUBLIC_CAL_LINK) && !hasUpcomingCall;
   const [includeBooking, setIncludeBooking] = useState(
-    canOfferBooking && (preset?.includeBooking ?? (!replying && i.intent === 'call' && !preset?.includeQuestionnaire)),
+    canOfferBooking && (preset?.includeBooking ?? (i.intent === 'call' && !preset?.includeQuestionnaire)),
   );
   // "Answer the questions": offered while there are pre-call questions the team has not answered.
   const openBefore = (i.discovery?.questions ?? []).filter((q) => q.timing === 'before' && !(q.answered && q.answeredBy !== 'client')).length;
@@ -341,7 +332,7 @@ function Composer({
   }, [focus]);
 
   const applyQuickStart = (q: QuickStart) => {
-    if (!replying) setSubject(fill(q.subject, i));
+    setSubject(fill(q.subject, i));
     setBody(fill(q.body, i));
     setIncludeBooking(canOfferBooking && q.includeBooking);
     setIncludeQuestionnaire(canOfferQuestions && q.includeQuestionnaire);
@@ -407,7 +398,6 @@ function Composer({
         body: body.trim(),
         includeBooking: canOfferBooking && includeBooking,
         includeQuestionnaire: canOfferQuestions && includeQuestionnaire,
-        replyToMessageId: replying && replyTo?.messageId ? replyTo.messageId : undefined,
       });
       onSent();
     } catch (e) {
@@ -420,24 +410,9 @@ function Composer({
   return (
     <section ref={boxRef} className="card scroll-mt-4 p-4 sm:p-5" aria-label={`Email ${i.name}`}>
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h2 className="text-lg">{replying && replyTo ? `Reply to ${first}` : `Email ${first}`}</h2>
-        {replyTo && (
-          <button
-            type="button"
-            className="text-sm text-muted hover:text-white"
-            onClick={() => {
-              setReplying((r) => !r);
-              setSubject(replying ? (i.intent === 'call' ? 'Your discovery call with Praxis RPT' : 'Your idea') : reSubject);
-            }}
-          >
-            {replying ? 'Write a new email instead' : `Reply to their ${replyTo.at ? dayLabel.format(replyTo.at) : 'latest'} email instead`}
-          </button>
-        )}
+        <h2 className="text-lg">Email {first}</h2>
       </div>
-      <p className="mt-1 text-xs text-muted-2">
-        To {i.email}
-        {replying && replyTo ? ' · threads with their email in their inbox' : ''}
-      </p>
+      <p className="mt-1 text-xs text-muted-2">To {i.email}</p>
 
       <div className="mt-4 flex flex-wrap items-center gap-1.5" aria-label="Quick starts">
         <span className="mr-1 text-xs text-muted-2">Quick start</span>
@@ -524,7 +499,7 @@ function Composer({
 
       <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
         <button type="button" className="btn btn-primary btn-sm" onClick={send} disabled={sending} aria-busy={sending}>
-          {sending ? 'Sending…' : replying && replyTo ? 'Send reply' : 'Send email'}
+          {sending ? 'Sending…' : 'Send email'}
         </button>
         {saving === null ? (
           <button type="button" className="text-sm text-muted hover:text-white" onClick={() => setSaving('')} disabled={body.trim().length <= `Hi ${first},`.length}>

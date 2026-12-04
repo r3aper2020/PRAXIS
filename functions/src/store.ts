@@ -9,11 +9,8 @@ export const firestore = () => (db ??= getFirestore());
 
 export const inquiries = () => firestore().collection('inquiries');
 
-/** Won, Lost and Archived requests are closed. */
-export const isClosedStatus = (s: string) => s === 'won' || s === 'lost' || s === 'archived';
-
 /** Adds an entry to an inquiry's activity timeline. */
-export function activity(inquiryId: string, entry: { type: 'created' | 'status' | 'booking' | 'note' | 'email' | 'followup' | 'discovery' | 'answers' | 'reply'; text: string; by: string; [k: string]: unknown }) {
+export function activity(inquiryId: string, entry: { type: 'created' | 'status' | 'booking' | 'note' | 'email' | 'followup' | 'discovery' | 'answers'; text: string; by: string; [k: string]: unknown }) {
   return inquiries().doc(inquiryId).collection('activity').add({ ...entry, at: FieldValue.serverTimestamp() });
 }
 

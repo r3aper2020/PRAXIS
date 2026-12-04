@@ -11,5 +11,4 @@ export { followUpDigest } from './digest.js';
 export { deleteInquiry } from './delete.js';
 export { draftDiscovery, regenerateDiscovery } from './discovery.js';
 export { questionnaire, questionnaireLink } from './questionnaire.js';
-export { emailReceived } from './received.js';
 export { extractAnswers } from './extract.js';

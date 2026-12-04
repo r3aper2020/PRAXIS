@@ -120,27 +120,3 @@ test('the questions button leads, booking becomes the secondary link', () => {
   const html = renderHtml(c, brand);
   assert.ok(html.indexOf('Answer the questions') < html.indexOf('Book a call') && html.indexOf('Book a call') < html.indexOf('>M<'));
 });
-
-test('received emails: only the new part of a reply is kept', async () => {
-  const { newPart, htmlToText } = await import('./received.js');
-  const gmail = 'Sounds good, Tuesday works.\n\nKat\n\nOn Thu, Dec 3, 2026 at 4:10 PM Michael Williams | Praxis RPT <\nhello@praxis-rpt.com> wrote:\n> Hi Kat,\n> Does Tuesday work?';
-  assert.equal(newPart(gmail), 'Sounds good, Tuesday works.\n\nKat');
-  assert.equal(newPart('Yes please.\n\n-----Original Message-----\nFrom: x'), 'Yes please.');
-  assert.equal(newPart('Thanks!\n\nFrom: Michael <hello@praxis-rpt.com>\nSent: Monday\nTo: me'), 'Thanks!');
-  assert.equal(newPart('Short answer.\n-- \nKat Johnson\nOrbital Co'), 'Short answer.');
-  assert.equal(newPart('No quote here.\nSecond line.'), 'No quote here.\nSecond line.');
-  assert.equal(htmlToText('<div>Hi <b>there</b></div><div>Line&nbsp;two</div><blockquote>old</blockquote>'), 'Hi there\nLine two');
-});
-
-test('received emails: Svix signatures are checked, including their age', async () => {
-  const { verifySvix } = await import('./received.js');
-  const { createHmac } = await import('node:crypto');
-  const secret = 'whsec_' + Buffer.from('test-secret-123').toString('base64');
-  const raw = '{"type":"email.received"}';
-  const now = 1_800_000_000;
-  const sig = createHmac('sha256', Buffer.from('test-secret-123')).update(`msg_1.${now}.${raw}`).digest('base64');
-  assert.equal(verifySvix(secret, { id: 'msg_1', timestamp: String(now), signature: `v1,${sig}` }, raw, now), true);
-  assert.equal(verifySvix(secret, { id: 'msg_1', timestamp: String(now), signature: `v1,${sig}` }, raw + ' ', now), false);
-  assert.equal(verifySvix(secret, { id: 'msg_1', timestamp: String(now), signature: `v1,${sig}` }, raw, now + 3600), false);
-  assert.equal(verifySvix(secret, { id: 'msg_1', timestamp: String(now) }, raw, now), false);
-});
