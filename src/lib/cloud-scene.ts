@@ -10,11 +10,11 @@
  *              by fine lines, with sparks travelling between them
  *   2  Build   the points stream into a prototype screen, then resolve into
  *              the real, crisp screenshot as the particles dissolve
- *   3  Decide  every few seconds the screenshot breaks back into particles,
- *              drifts, takes on the next real prototype and sharpens again
+ *   3  Decide  a pipeline: real prototypes ride a stream along a curve as
+ *              small screens, gathering out of dust and dissolving again
  * Between forms the points return to the billowing cloud, so transitions read
  * as particles drifting in the wind rather than sliding between positions. A
- * thinner ambient field stays around the screen at the last two stops.
+ * thinner ambient field stays around the forms at the last two stops.
  */
 import * as THREE from 'three';
 import { FlowField, type Brush } from './flow-field';
@@ -23,8 +23,27 @@ export interface StageRegion { x0: number; y0: number; x1: number; y1: number }
 
 /** Fallback header height; the real one is measured. */
 const HEADER = 72;
-/** Seconds per prototype at the last stop: rest sharp, break into particles, settle into the next one. */
-const CYCLE = 5.5;
+/**
+ * The pipeline at the last stop: prototype cards ride a stream along a curve.
+ * PIPE_CARDS cards are on it at once; each takes 1 / PIPE_SPEED seconds to
+ * travel it, gathering out of dust as it enters and dissolving as it leaves.
+ */
+const PIPE_CARDS = 4;
+const PIPE_SPEED = 0.028;
+/** Each card is a grid of points (16:9), like the big screen, so its screenshot resolves. */
+const CARD_GRID: Record<'wide' | 'narrow', [number, number]> = { wide: [56, 32], narrow: [44, 25] };
+const CARD_W = 1.35;
+const CARD_H = 0.76;
+/** Where along the curve a card is a sharp screenshot (it is particles before and after). */
+const CARD_SHARP: [number, number, number, number] = [0.34, 0.42, 0.62, 0.7];
+/** The pipeline's centre line; must match pipePath() in the shader. */
+function pipePath(s: number, out = new THREE.Vector3()) {
+  return out.set((s - 0.5) * 3.2, 0.4 * Math.sin(s * 4.712 + 0.6) + 0.12, -1.2 * Math.cos(s * Math.PI));
+}
+/** The prototype atlas: every screenshot as one tile, so each card can show a different one. */
+const ATLAS_COLS = 3;
+const ATLAS_TILE_W = 512;
+const ATLAS_TILE_H = 288;
 const smooth = (a: number, b: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
@@ -42,7 +61,7 @@ const formHalves = (screenH: number): [number, number][] => [
   [1.8, 1.45], // logo
   [2.2, 1.9], // constellation (allows for rotation and perspective)
   [SCREEN_W / 2 + 0.05, screenH / 2 + 0.04], // screen
-  [SCREEN_W / 2 + 0.05, screenH / 2 + 0.04], // screen, facing
+  [1.35, 1.2], // pipeline (cards ride the curve toward you, the stream runs beneath; it turns into depth, so it projects narrower than it is)
 ];
 /** Width of the logo form in local units. */
 const LOGO_W = 3.3;
@@ -168,6 +187,10 @@ const vertex = /* glsl */ `
   uniform float uIntro;
   uniform float uFade;
   uniform float uLogo;
+  uniform float uPipe;
+  uniform sampler2D uAtlas;
+  uniform float uAtlasReady;
+  uniform float uAtlasTiles;
   uniform sampler2D uTexA;
   uniform sampler2D uTexB;
   uniform float uAspA;
@@ -182,11 +205,17 @@ const vertex = /* glsl */ `
   attribute float aDelay;
   attribute vec4 aLogo;
   attribute vec3 aLogoCol;
+  // Pipeline role. A card point: (u, v, card number, 1). A stream point: (offset, angle, radius, 0).
+  attribute vec4 aPipe;
   varying vec3 vColor;
   varying float vAlpha;
   ${noise}
   ${water}
   ${cover}
+  // The pipeline's centre line: a gentle S from back left to front right.
+  vec3 pipePath(float s) {
+    return vec3((s - 0.5) * 3.2, 0.4 * sin(s * 4.712 + 0.6) + 0.12, -1.2 * cos(s * 3.14159));
+  }
   void main() {
     float t = uTime;
 
@@ -225,6 +254,27 @@ const vertex = /* glsl */ `
     // Dissolve toward the viewer as the crisp screenshot takes over.
     p += vec3((aRand - 0.5) * 0.6, (fract(aRand * 9.7) - 0.5) * 0.4, 0.4 + aRand * 1.6) * uFade;
 
+    // Pipeline: cards gather out of dust as they enter the curve, ride it as a
+    // recognisable prototype, and dissolve as they leave; the next card brings
+    // the next prototype. The rest of the points flow along it as a stream.
+    float isCard = step(0.5, aPipe.w);
+    float lap = aPipe.z / ${PIPE_CARDS.toFixed(1)} + t * ${PIPE_SPEED};
+    float cardT = fract(lap);
+    vec3 cc = pipePath(cardT);
+    vec3 ct = normalize(pipePath(cardT + 0.01) - pipePath(cardT - 0.01));
+    vec3 cRight = normalize(mix(vec3(1.0, 0.0, 0.0), normalize(vec3(ct.x, 0.0, ct.z)), 0.3));
+    float form = smoothstep(0.03, 0.22, cardT) * (1.0 - smoothstep(0.78, 0.97, cardT));
+    vec3 cardP = cc + cRight * (aPipe.x - 0.5) * ${CARD_W.toFixed(3)} + vec3(0.0, (aPipe.y - 0.5) * ${CARD_H.toFixed(3)}, 0.0) + n * 0.006;
+    float sharp = smoothstep(${CARD_SHARP[0]}, ${CARD_SHARP[1]}, cardT) * (1.0 - smoothstep(${CARD_SHARP[2]}, ${CARD_SHARP[3]}, cardT)) * uAtlasReady;
+    vec3 cardPos = mix(cc + n * 0.85, cardP, form);
+    float sT = fract(aPipe.x + t * 0.05);
+    vec3 sc = pipePath(sT) - vec3(0.0, 0.62, 0.0);
+    vec3 st = normalize(pipePath(sT + 0.01) - pipePath(sT - 0.01));
+    vec3 sN = normalize(cross(st, vec3(0.0, 1.0, 0.0)));
+    vec3 sB = cross(sN, st);
+    vec3 streamPos = sc + (sN * cos(aPipe.y) + sB * sin(aPipe.y)) * aPipe.z + n * 0.04;
+    p = mix(p, mix(streamPos, cardPos, isCard), uPipe);
+
     vec4 mv = water(modelViewMatrix * vec4(p, 1.0), 0.75 + 0.5 * aRand);
     gl_Position = projectionMatrix * mv;
 
@@ -242,15 +292,30 @@ const vertex = /* glsl */ `
     // Lift dark UI so it glows, over a faint steel base that outlines the screen.
     vec3 screenCol = pow(img, vec3(0.75)) * 1.35 + vec3(0.0, 0.07, 0.12);
     vColor = mix(base, screenCol, smoothstep(0.5, 1.0, e)) + bump * 0.25;
+    // Each card shows a prototype from the atlas: the card number plus how many laps it has done.
+    float tile = mod(aPipe.z + floor(lap) * ${PIPE_CARDS.toFixed(1)}, uAtlasTiles);
+    float col = mod(tile, ${ATLAS_COLS.toFixed(1)});
+    float row = floor(tile / ${ATLAS_COLS.toFixed(1)});
+    float rows = ceil(uAtlasTiles / ${ATLAS_COLS.toFixed(1)});
+    vec2 auv = vec2((col + aPipe.x) / ${ATLAS_COLS.toFixed(1)}, 1.0 - (row + 1.0 - aPipe.y) / rows);
+    // Cards are dense and overlap, so they glow less than the big screen does, or additive blending turns them white.
+    vec3 cardImg = pow(textureLod(uAtlas, auv, 1.0).rgb, vec3(0.8)) * 1.15 + vec3(0.0, 0.05, 0.1);
+    vec3 cardCol = mix(cloudCol, cardImg, uAtlasReady * form);
+    float streamFade = smoothstep(0.0, 0.08, sT) * (1.0 - smoothstep(0.92, 1.0, sT));
+    vec3 streamCol = mix(vec3(0.03, 0.40, 0.70), vec3(0.40, 0.83, 1.0), aRand * aRand);
+    vColor = mix(vColor, mix(streamCol, cardCol, isCard), uPipe);
 
     float dust = (1.0 - aLogo.w) * uLogo;
     float aCloudA = (0.28 + 0.6 * aRand) * (1.0 - 0.7 * dust);
     float aNetA = mix(mix(0.2, 1.0, aGlow), aGlow * sin(kk * 3.14159) * 1.3, trav);
     float a0 = mix(aCloudA, 0.7, lg);
     vAlpha = mix(mix(a0, aNetA, uNet), 0.85, e) * uIntro * (1.0 - uFade);
+    float pipeA = mix((0.22 + 0.5 * aRand) * streamFade, mix(0.25, 0.85, form) * (1.0 - sharp), isCard);
+    vAlpha = mix(vAlpha, pipeA * uIntro, uPipe);
 
     float netSize = mix(0.62, 0.95, aGlow) + trav * 0.3;
     float size = mix(mix(mix(0.86, 0.76, lg), netSize, uNet), 0.72, e) * mix(0.7 + aRand * 0.6, 1.0, max(max(e, lg), uNet * 0.6));
+    size = mix(size, mix(0.55 + aRand * 0.35, mix(0.7, 0.6, form), isCard), uPipe);
     gl_PointSize = uSize * uPixelRatio * size * (9.0 / -mv.z);
   }
 `;
@@ -338,6 +403,23 @@ const screenFragment = /* glsl */ `
     float r = 0.035;
     float d = length(max(q - hs + r, 0.0)) - r;
     float corner = 1.0 - smoothstep(-0.004, 0.0, d);
+    gl_FragColor = vec4(col, uOpacity * corner);
+  }
+`;
+
+/** A pipeline card while it is sharp: one tile of the prototype atlas, with rounded corners. */
+const cardFragment = /* glsl */ `
+  uniform sampler2D uAtlas;
+  uniform vec4 uTile;
+  uniform float uOpacity;
+  varying vec2 vUv;
+  void main() {
+    vec3 col = texture2D(uAtlas, uTile.xy + vUv * uTile.zw).rgb;
+    const float A = ${(CARD_W / CARD_H).toFixed(4)};
+    vec2 q = abs(vUv - 0.5) * vec2(A, 1.0);
+    vec2 hs = vec2(A, 1.0) * 0.5;
+    float d = length(max(q - hs + 0.05, 0.0)) - 0.05;
+    float corner = 1.0 - smoothstep(-0.008, 0.0, d);
     gl_FragColor = vec4(col, uOpacity * corner);
   }
 `;
@@ -557,6 +639,18 @@ function buildCloudGeometry(cols: number, screenAspect: number) {
   geo.setAttribute('aDelay', new THREE.BufferAttribute(delay, 1));
   geo.setAttribute('aLogo', new THREE.BufferAttribute(new Float32Array(count * 4), 4));
   geo.setAttribute('aLogoCol', new THREE.BufferAttribute(new Float32Array(count * 3), 3));
+  // Pipeline roles: a grid of points per card, the rest the stream. Which
+  // particle takes which role is shuffled, so the change of form never shows
+  // the grid the points came from.
+  const pipe = new Float32Array(count * 4);
+  const [gc, gr] = cols < 150 ? CARD_GRID.narrow : CARD_GRID.wide;
+  const order = shuffle(Array.from({ length: count }, (_, i) => i));
+  let next = 0;
+  for (let card = 0; card < PIPE_CARDS; card++) {
+    for (let y = 0; y < gr; y++) for (let x = 0; x < gc; x++) pipe.set([(x + 0.5) / gc, (y + 0.5) / gr, card, 1], order[next++] * 4);
+  }
+  for (; next < count; next++) pipe.set([Math.random(), Math.random() * Math.PI * 2, 0.03 + Math.pow(Math.random(), 1.6) * 0.22, 0], order[next] * 4);
+  geo.setAttribute('aPipe', new THREE.BufferAttribute(pipe, 4));
   geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 30);
   return geo;
 }
@@ -690,11 +784,41 @@ export function startCloud({ canvas, root, layer, textures, logoSrc, buildIndex 
   // compete with the hero.
   const loader = new THREE.TextureLoader();
   const maps = textures.map(() => new THREE.Texture());
+  const loaded = new Set<number>();
+  let atlas: THREE.CanvasTexture | null = null;
+  // Every screenshot as one tile of a single texture, so each pipeline card can show a different prototype.
+  const buildAtlas = () => {
+    if (atlas || loaded.size < textures.length) return;
+    const rows = Math.ceil(textures.length / ATLAS_COLS);
+    const c = document.createElement('canvas');
+    c.width = ATLAS_COLS * ATLAS_TILE_W;
+    c.height = rows * ATLAS_TILE_H;
+    const ctx = c.getContext('2d');
+    if (!ctx) return;
+    const tileAspect = ATLAS_TILE_W / ATLAS_TILE_H;
+    maps.forEach((m, i) => {
+      const img = m.image as HTMLImageElement | ImageBitmap;
+      const w = img.width, h = img.height;
+      // Cover the tile, keeping the top of the screenshot (its header), as the screen does.
+      const sw = w / h > tileAspect ? h * tileAspect : w;
+      const sh = w / h > tileAspect ? h : w / tileAspect;
+      ctx.drawImage(img, (w - sw) / 2, 0, sw, sh, (i % ATLAS_COLS) * ATLAS_TILE_W, Math.floor(i / ATLAS_COLS) * ATLAS_TILE_H, ATLAS_TILE_W, ATLAS_TILE_H);
+    });
+    atlas = new THREE.CanvasTexture(c);
+    atlas.colorSpace = maps[0].colorSpace;
+    atlas.minFilter = THREE.LinearMipmapLinearFilter;
+    atlas.generateMipmaps = true;
+    atlasReadyAt = elapsed;
+    (points.material as THREE.ShaderMaterial).uniforms.uAtlas.value = atlas;
+  };
+  let atlasReadyAt = -1;
   const loadMap = (i: number) => {
     loader.load(textures[i], (tex) => {
       maps[i].image = tex.image;
       maps[i].colorSpace = tex.colorSpace;
       maps[i].needsUpdate = true;
+      loaded.add(i);
+      buildAtlas();
     });
   };
   loadMap(Math.min(buildIndex, textures.length - 1));
@@ -718,6 +842,10 @@ export function startCloud({ canvas, root, layer, textures, logoSrc, buildIndex 
         uIntro: { value: 0 },
         uFade: { value: 0 },
         uLogo: { value: 0 },
+        uPipe: { value: 0 },
+        uAtlas: { value: maps[0] as THREE.Texture },
+        uAtlasReady: { value: 0 },
+        uAtlasTiles: { value: textures.length },
         uFlow: flowUniform,
         uFlowScale: { value: flowScale },
         uTexA: { value: maps[buildIndex] ?? maps[0] },
@@ -776,8 +904,24 @@ export function startCloud({ canvas, root, layer, textures, logoSrc, buildIndex 
     return mesh;
   })();
 
+  // The pipeline's sharp cards: one plane per card, shown only mid-curve.
+  const atlasRows = Math.ceil(textures.length / ATLAS_COLS);
+  const cards = Array.from({ length: PIPE_CARDS }, () => {
+    const mat = new THREE.ShaderMaterial({
+      vertexShader: screenVertex,
+      fragmentShader: cardFragment,
+      transparent: true,
+      depthWrite: false,
+      uniforms: { uAtlas: { value: maps[0] as THREE.Texture }, uTile: { value: new THREE.Vector4() }, uOpacity: { value: 0 } },
+    });
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(CARD_W, CARD_H), mat);
+    mesh.visible = false;
+    mesh.renderOrder = 2;
+    return mesh;
+  });
+
   const group = new THREE.Group();
-  group.add(ambient, points, screen);
+  group.add(ambient, points, screen, ...cards);
   scene.add(group);
 
   // Sample the logo into particle targets once its image has loaded.
@@ -796,12 +940,18 @@ export function startCloud({ canvas, root, layer, textures, logoSrc, buildIndex 
 
   /* ---- Frame loop (port of useFrame) ---- */
   let s = 0, lastS = 0, spin = 0, intro = 0, logoT = 0;
-  // Clock for the last stop's prototype cycle; it only runs while that stop is in view.
-  let cycleT = 0;
   const ptr = { x: 0, y: 0 };
   // The pointer as a brush in the water: position and smoothed velocity in NDC.
   const brush: Brush = { x: 0, y: 0, vx: 0, vy: 0, active: false };
   const brushPrev = { x: 0, y: 0, valid: false };
+  const cardPos = new THREE.Vector3();
+  const cardAhead = new THREE.Vector3();
+  const cardBehind = new THREE.Vector3();
+  const cardRight = new THREE.Vector3();
+  const cardNormal = new THREE.Vector3();
+  const cardBasis = new THREE.Matrix4();
+  const xAxis = new THREE.Vector3(1, 0, 0);
+  const yAxis = new THREE.Vector3(0, 1, 0);
   const qA = new THREE.Quaternion();
   const qB = new THREE.Quaternion();
   const e = new THREE.Euler();
@@ -842,63 +992,65 @@ export function startCloud({ canvas, root, layer, textures, logoSrc, buildIndex 
     const logoMix = smooth(0.5, 2.3, logoT) * (1 - smooth(0.04, 0.6, st));
 
     const netMix = smooth(0.15, 0.85, st) * (1 - smooth(1.15, 1.8, st));
-    const screenMix = smooth(1.1, 1.85, st);
-
-    // Last stop: every CYCLE seconds the sharp screenshot breaks back into
-    // particles, they drift toward the cloud while taking on the next
-    // prototype's colours in a ripple, then settle and sharpen again. The
-    // clock only runs at that stop, so it always opens on the screen that was
-    // built at the previous one, and pauses (rather than jumps) when you leave.
-    if (st > 2.4) cycleT += dt;
-    const cycling = smooth(2.45, 2.8, st);
-    const turn = Math.floor(cycleT / CYCLE);
-    const ph = (cycleT % CYCLE) / CYCLE;
-    const idx = (buildIndex + turn) % maps.length;
-    const nextIdx = (idx + 1) % maps.length;
-    const shown = ph >= 0.79 ? nextIdx : idx; // what the sharp screen shows (switched while it is hidden)
-    const broken = (smooth(0.62, 0.72, ph) - smooth(0.88, 0.98, ph)) * cycling; // 0 sharp, 1 particles
-    const swirl = Math.sin(Math.PI * Math.min(1, Math.max(0, (ph - 0.66) / 0.28))) * cycling;
+    // The screen is built at stop 2, then breaks back into the cloud on the way
+    // to stop 3, where the points re-form as the pipeline.
+    const screenMix = smooth(1.1, 1.85, st) * (1 - smooth(2.05, 2.5, st));
+    const pipeMix = smooth(2.3, 2.9, st);
 
     const u = (points.material as THREE.ShaderMaterial).uniforms;
     u.uTime.value = t;
     u.uIntro.value = introE;
     u.uNet.value = netMix;
-    // Loosening the screen form lets the points drift back toward the swirling cloud mid-change.
-    u.uScreen.value = screenMix * (1 - 0.45 * swirl);
+    u.uScreen.value = screenMix;
     u.uLogo.value = logoMix;
-    if (cycling > 0.001) {
-      u.uTexA.value = maps[idx];
-      u.uTexB.value = maps[nextIdx];
-      u.uSwap.value = smooth(0.7, 0.86, ph);
-    } else {
-      u.uTexA.value = maps[shown];
-      u.uTexB.value = maps[shown];
-      u.uSwap.value = 0;
-    }
+    u.uPipe.value = pipeMix;
+    u.uAtlasReady.value = atlasReadyAt < 0 ? 0 : smooth(0, 1.2, elapsed - atlasReadyAt);
 
     // The ambient field thins out around the screen but never leaves, so the
-    // last two stops keep the same living backdrop as the first two.
+    // later stops keep the same living backdrop as the first ones.
     const leave = smooth(1.1, 1.65, st);
     const au = (ambient.material as THREE.ShaderMaterial).uniforms;
     au.uTime.value = t;
     au.uAlpha.value = introE * (1 - 0.65 * leave);
     au.uScatter.value = leave;
 
-    // The screen holds as particles a little longer before it sharpens.
-    const crisp = smooth(1.82, 1.98, st) * (1 - broken);
+    // Sharp screenshot only while resting at stop 2; the points hold as a
+    // screen a little longer before it sharpens, and take over again after.
+    const crisp = smooth(1.82, 1.98, st) * (1 - smooth(2.02, 2.25, st));
     u.uFade.value = crisp;
     points.visible = crisp < 0.999;
 
     const su = (screen.material as THREE.ShaderMaterial).uniforms;
     su.uOpacity.value = crisp;
     screen.visible = crisp > 0.001;
-    su.uTexA.value = maps[shown];
-    su.uTexB.value = maps[shown];
     su.uSwap.value = 0;
     su.uAspA.value = aspectOf(su.uTexA.value as THREE.Texture);
     su.uAspB.value = aspectOf(su.uTexB.value as THREE.Texture);
     u.uAspA.value = aspectOf(u.uTexA.value as THREE.Texture);
     u.uAspB.value = aspectOf(u.uTexB.value as THREE.Texture);
+
+    // Pipeline cards: sharp only while mid-curve, placed exactly where the card's particles are.
+    const atlasReady = u.uAtlasReady.value as number;
+    for (let c = 0; c < PIPE_CARDS; c++) {
+      const mesh = cards[c];
+      const lap = c / PIPE_CARDS + t * PIPE_SPEED;
+      const T = lap - Math.floor(lap);
+      const sharp = smooth(CARD_SHARP[0], CARD_SHARP[1], T) * (1 - smooth(CARD_SHARP[2], CARD_SHARP[3], T)) * pipeMix * atlasReady;
+      mesh.visible = sharp > 0.001 && !!atlas;
+      if (!mesh.visible) continue;
+      pipePath(T, cardPos);
+      pipePath(T + 0.01, cardAhead).sub(pipePath(T - 0.01, cardBehind));
+      cardRight.set(cardAhead.x, 0, cardAhead.z).normalize().lerp(xAxis, 0.7).normalize();
+      cardNormal.crossVectors(cardRight, yAxis);
+      cardBasis.makeBasis(cardRight, yAxis, cardNormal);
+      mesh.quaternion.setFromRotationMatrix(cardBasis);
+      mesh.position.copy(cardPos);
+      const cu = (mesh.material as THREE.ShaderMaterial).uniforms;
+      const tile = (c + Math.floor(lap) * PIPE_CARDS) % textures.length;
+      cu.uAtlas.value = atlas;
+      (cu.uTile.value as THREE.Vector4).set((tile % ATLAS_COLS) / ATLAS_COLS, 1 - (Math.floor(tile / ATLAS_COLS) + 1) / atlasRows, 1 / ATLAS_COLS, 1 / atlasRows);
+      cu.uOpacity.value = sharp;
+    }
 
     // Placement: each form is centred in the free area beside (or above) its
     // section's copy and scaled to fit it, for any viewport size.
@@ -944,7 +1096,7 @@ export function startCloud({ canvas, root, layer, textures, logoSrc, buildIndex 
 
     // Orientation: the cloud and constellation turn freely; the screen settles into a
     // gentle, pointer-aware tilt that faces you in the final section.
-    spin += (dt * lerp(0.12, 0.16, netMix) * (1 - screenMix) + ds * 2 * (1 - screenMix)) * (1 - logoMix);
+    spin += (dt * lerp(0.12, 0.16, netMix) * (1 - screenMix) + ds * 2 * (1 - screenMix)) * (1 - logoMix) * (1 - pipeMix);
     e.set(0.18 * Math.sin(t * 0.25) + 0.22 * netMix, spin, 0.06 * netMix);
     qA.setFromEuler(e);
     e.set(0.05 * Math.sin(t * 0.4) - ptr.y * 0.12, 0.22 * Math.sin(t * 0.3) + ptr.x * 0.2, 0);
@@ -954,6 +1106,9 @@ export function startCloud({ canvas, root, layer, textures, logoSrc, buildIndex 
     e.set(0.05 - ptr.y * 0.1, faceY + ptr.x * 0.15, 0);
     qB.setFromEuler(e);
     qA.slerp(qB, screenMix);
+    e.set(0.16 - ptr.y * 0.1, -0.18 + ptr.x * 0.18 + 0.05 * Math.sin(t * 0.2), 0);
+    qB.setFromEuler(e);
+    qA.slerp(qB, pipeMix);
 
     group.position.copy(pos);
     group.quaternion.copy(qA);
@@ -984,6 +1139,8 @@ export function startCloud({ canvas, root, layer, textures, logoSrc, buildIndex 
       ambient.geometry.dispose(); (ambient.material as THREE.Material).dispose();
       screen.geometry.dispose(); (screen.material as THREE.Material).dispose();
       maps.forEach((m) => m.dispose());
+      atlas?.dispose();
+      cards.forEach((m) => { m.geometry.dispose(); (m.material as THREE.Material).dispose(); });
       flowUniform.value?.dispose();
       renderer.dispose();
     },
