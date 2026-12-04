@@ -10,9 +10,11 @@
  *              by fine lines, with sparks travelling between them
  *   2  Build   the points stream into a prototype screen, then resolve into
  *              the real, crisp screenshot as the particles dissolve
- *   3  Decide  the crisp screen wipes from one real prototype to the next
+ *   3  Decide  every few seconds the screenshot breaks back into particles,
+ *              drifts, takes on the next real prototype and sharpens again
  * Between forms the points return to the billowing cloud, so transitions read
- * as particles drifting in the wind rather than sliding between positions.
+ * as particles drifting in the wind rather than sliding between positions. A
+ * thinner ambient field stays around the screen at the last two stops.
  */
 import * as THREE from 'three';
 import { FlowField, type Brush } from './flow-field';
@@ -21,6 +23,8 @@ export interface StageRegion { x0: number; y0: number; x1: number; y1: number }
 
 /** Fallback header height; the real one is measured. */
 const HEADER = 72;
+/** Seconds per prototype at the last stop: rest sharp, break into particles, settle into the next one. */
+const CYCLE = 5.5;
 const smooth = (a: number, b: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
@@ -792,6 +796,8 @@ export function startCloud({ canvas, root, layer, textures, logoSrc, buildIndex 
 
   /* ---- Frame loop (port of useFrame) ---- */
   let s = 0, lastS = 0, spin = 0, intro = 0, logoT = 0;
+  // Clock for the last stop's prototype cycle; it only runs while that stop is in view.
+  let cycleT = 0;
   const ptr = { x: 0, y: 0 };
   // The pointer as a brush in the water: position and smoothed velocity in NDC.
   const brush: Brush = { x: 0, y: 0, vx: 0, vy: 0, active: false };
@@ -838,41 +844,57 @@ export function startCloud({ canvas, root, layer, textures, logoSrc, buildIndex 
     const netMix = smooth(0.15, 0.85, st) * (1 - smooth(1.15, 1.8, st));
     const screenMix = smooth(1.1, 1.85, st);
 
+    // Last stop: every CYCLE seconds the sharp screenshot breaks back into
+    // particles, they drift toward the cloud while taking on the next
+    // prototype's colours in a ripple, then settle and sharpen again. The
+    // clock only runs at that stop, so it always opens on the screen that was
+    // built at the previous one, and pauses (rather than jumps) when you leave.
+    if (st > 2.4) cycleT += dt;
+    const cycling = smooth(2.45, 2.8, st);
+    const turn = Math.floor(cycleT / CYCLE);
+    const ph = (cycleT % CYCLE) / CYCLE;
+    const idx = (buildIndex + turn) % maps.length;
+    const nextIdx = (idx + 1) % maps.length;
+    const shown = ph >= 0.79 ? nextIdx : idx; // what the sharp screen shows (switched while it is hidden)
+    const broken = (smooth(0.62, 0.72, ph) - smooth(0.88, 0.98, ph)) * cycling; // 0 sharp, 1 particles
+    const swirl = Math.sin(Math.PI * Math.min(1, Math.max(0, (ph - 0.66) / 0.28))) * cycling;
+
     const u = (points.material as THREE.ShaderMaterial).uniforms;
     u.uTime.value = t;
     u.uIntro.value = introE;
     u.uNet.value = netMix;
-    u.uScreen.value = screenMix;
+    // Loosening the screen form lets the points drift back toward the swirling cloud mid-change.
+    u.uScreen.value = screenMix * (1 - 0.45 * swirl);
     u.uLogo.value = logoMix;
+    if (cycling > 0.001) {
+      u.uTexA.value = maps[idx];
+      u.uTexB.value = maps[nextIdx];
+      u.uSwap.value = smooth(0.7, 0.86, ph);
+    } else {
+      u.uTexA.value = maps[shown];
+      u.uTexB.value = maps[shown];
+      u.uSwap.value = 0;
+    }
 
+    // The ambient field thins out around the screen but never leaves, so the
+    // last two stops keep the same living backdrop as the first two.
     const leave = smooth(1.1, 1.65, st);
     const au = (ambient.material as THREE.ShaderMaterial).uniforms;
     au.uTime.value = t;
-    au.uAlpha.value = introE * (1 - leave);
+    au.uAlpha.value = introE * (1 - 0.65 * leave);
     au.uScatter.value = leave;
-    ambient.visible = leave < 0.999;
 
-    const crisp = smooth(1.72, 1.95, st);
+    // The screen holds as particles a little longer before it sharpens.
+    const crisp = smooth(1.82, 1.98, st) * (1 - broken);
     u.uFade.value = crisp;
     points.visible = crisp < 0.999;
 
     const su = (screen.material as THREE.ShaderMaterial).uniforms;
     su.uOpacity.value = crisp;
     screen.visible = crisp > 0.001;
-
-    if (st > 2.6) {
-      const period = 3.6;
-      const k = Math.floor(t / period);
-      const phase = (t % period) / period;
-      const idx = (k + buildIndex) % maps.length;
-      su.uTexA.value = maps[idx];
-      su.uTexB.value = maps[(idx + 1) % maps.length];
-      su.uSwap.value = smooth(0.72, 0.98, phase);
-    } else {
-      su.uTexA.value = maps[buildIndex];
-      su.uTexB.value = maps[buildIndex];
-      su.uSwap.value = 0;
-    }
+    su.uTexA.value = maps[shown];
+    su.uTexB.value = maps[shown];
+    su.uSwap.value = 0;
     su.uAspA.value = aspectOf(su.uTexA.value as THREE.Texture);
     su.uAspB.value = aspectOf(su.uTexB.value as THREE.Texture);
     u.uAspA.value = aspectOf(u.uTexA.value as THREE.Texture);
