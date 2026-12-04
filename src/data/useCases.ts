@@ -87,7 +87,7 @@ export const useCases: UseCase[] = [
       'Little capacity to experiment across departments',
     ],
     helps:
-      'An innovation partnership gives you a reserved block of prototyping hours each month. Submit ideas as they come up and we prototype them in priority order. Each one ends with something leadership can try and a clear decision to make: pursue it, change it or stop.',
+      'An innovation partnership gives you a defined amount of prototyping capacity each month. Submit ideas as they come up and we prototype them in priority order. Each one ends with something leadership can try and a clear decision to make: pursue it, change it or stop.',
     examples: ['Department-level process experiments', 'Decision-support and planning tools', 'Emerging technology on your own use cases', 'Concepts for leadership reviews'],
     projects: [
       { slug: 'scenariolab', why: 'A planning model leadership can question live.' },

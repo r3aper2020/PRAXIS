@@ -310,7 +310,7 @@ export const sprintExample = {
     'A small set of connected screens: overview, request list, request detail and new request',
     'Working interactions: search, filters, status and priority changes, new requests',
     'Realistic synthetic data for a fictional company',
-    'One minor revision cycle and a demo walkthrough, as in every Sprint',
+    'One round of changes and a demo walkthrough, as in every Sprint',
   ],
   evaluate: [
     'Whether the workflow matches how requests really arrive and get handled',

@@ -29,28 +29,52 @@ export const faqGroups: FaqGroup[] = [
     title: 'Engagements and pricing',
     items: [
       {
-        q: 'What does a Sprint include?',
-        a: 'One defined concept and its core functionality, built as an interactive prototype on synthetic data; one minor revision cycle; a demo walkthrough; and 30 days of hosting with a shareable link. Pricing starts at $995, and an appropriately scoped Sprint is typically delivered in 3–5 business days after scope approval.',
+        q: 'What determines the final Sprint price?',
+        a: 'The scope you approve. Sprints start at $995 for one clearly defined concept and its core functionality. More screens, workflows or complexity raise the price, and complex requests are scoped and priced individually. You see the final price in the written plan before you approve anything.',
       },
       {
-        q: 'When do I pay?',
-        a: 'After you approve the written requirements and before we start building. Nothing is charged before you sign off. Partnership retainers are billed upfront at the start of each period.',
+        q: 'When am I billed?',
+        a: 'A Sprint is paid when you approve the plan, before we start building; nothing is charged before that. Partnerships are billed upfront at the start of each monthly period. Approved additional hours are invoiced at your plan’s rate.',
       },
       {
-        q: 'What happens past the included hours?',
-        a: 'We tell you before it happens. Additional hours are estimated and need your approval first. They are billed at $175 an hour on a Sprint, $150 on Innovation Partner, $140 on Innovation Lab and $125 on Embedded Innovation.',
+        q: 'What is included in a Sprint?',
+        a: 'One defined concept and its core functionality, built as an interactive prototype on realistic synthetic data; one round of changes; a demo walkthrough; and 30 days of hosting with a shareable link. An appropriately scoped Sprint is typically delivered in 3–5 business days after scope approval.',
       },
       {
-        q: 'Do unused hours roll over?',
-        a: 'No. Partnership hours are a monthly capacity reserved for you, so they do not roll over. If you regularly have hours left, a smaller plan will suit you better and we will say so.',
+        q: 'How do monthly partnerships work?',
+        a: 'You get a defined amount of capacity each month, your own request portal and regular strategy meetings. Submit ideas as they come up; we agree priorities with you, write a scope and hours estimate for each request, and the work draws on your monthly hours once you approve it.',
       },
       {
-        q: 'What counts as a service hour?',
-        a: 'Discovery, meetings, planning, development, testing, revisions and documentation. In other words, all of the time an engineer spends on your requests, not only the time spent writing code.',
+        q: 'What counts toward monthly capacity?',
+        a: 'Service hours include discovery, meetings, planning, development, testing, revisions and documentation: all of the time an engineer spends on your requests, not only writing code. You can see hours used and remaining in your client workspace.',
       },
       {
-        q: 'Can I cancel a partnership?',
-        a: "Yes. Partnerships run month-to-month and can be canceled with 30 days' notice. There are no long-term contracts.",
+        q: 'What happens if I need more capacity?',
+        a: 'We tell you before it happens. Additional hours are estimated at your plan’s hourly rate ($150 on Innovation Partner, $140 on Innovation Lab, $125 at the base Embedded Innovation tier), need your approval before they are used, and depend on availability.',
+      },
+      {
+        q: 'Can I upgrade or downgrade?',
+        a: 'Talk to us about changing plans. Standard partnerships are month-to-month, so you are not locked into a size that no longer fits.',
+      },
+      {
+        q: 'What happens to unused capacity?',
+        a: 'It does not roll over: capacity resets each monthly period. If your demand is uneven, a Sprint per idea may suit you better, and we will say so.',
+      },
+      {
+        q: 'Are there minimum commitments?',
+        a: 'Not for a Sprint, which is a single engagement, or for standard partnerships, which run month-to-month with no long-term contract. Embedded Innovation is governed by a customized agreement.',
+      },
+      {
+        q: 'How do I cancel?',
+        a: "Standard partnerships can be canceled by either party with 30 days' written notice. Embedded Innovation follows the terms of its own agreement.",
+      },
+      {
+        q: 'Who owns the delivered source code?',
+        a: 'You do, once it is paid for. On full payment the prototype and its source code are assigned to you, and we hand over the source on request. Our own tooling and generic components remain ours, with a perpetual license for you to use any that appear in your deliverables.',
+      },
+      {
+        q: 'Can I start with a Sprint and later become a monthly partner?',
+        a: 'Yes. A Sprint is a focused way to start, and you can set up a partnership whenever you have a steady flow of ideas to explore.',
       },
     ],
   },
@@ -61,10 +85,6 @@ export const faqGroups: FaqGroup[] = [
       {
         q: 'How does the request process work?',
         a: 'You describe the idea, we clarify it on a short call or in writing, and you receive a written plan to review in your client workspace. Once you approve it, we build, and you can follow progress and message the team until the prototype is ready to try.',
-      },
-      {
-        q: 'Who owns the prototype?',
-        a: 'You do. Once a Sprint or partnership period is paid for, the prototype and its source code are yours. We only show work in our showcase with permission, and the showcase examples on this site are fictional.',
       },
       {
         q: 'How do you handle confidentiality and security?',
@@ -106,7 +126,7 @@ export const faqGroups: FaqGroup[] = [
       },
       {
         q: 'Can our engineers take over the prototype?',
-        a: 'Yes. Prototypes are built with conventional, readable code on mainstream frameworks, with documentation of the architecture and decisions. Your team receives the full source once it is paid for.',
+        a: 'Yes. Prototypes are built with conventional, readable code on mainstream frameworks, with documentation of the architecture and decisions. Once it is paid for, the full source is yours and we hand it over on request.',
       },
     ],
   },
@@ -117,5 +137,5 @@ export const pricingFaq = faqGroups.find((g) => g.id === 'engagements')!.items;
 /** Subset shown on the Methodology page (8 questions). */
 export const methodologyFaq = [
   ...faqGroups.find((g) => g.id === 'methodology')!.items,
-  faqGroups.find((g) => g.id === 'process')!.items[2],
+  faqGroups.find((g) => g.id === 'process')!.items.find((f) => f.q.startsWith('How do you handle confidentiality'))!,
 ];

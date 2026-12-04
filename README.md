@@ -35,7 +35,7 @@ All copy that is likely to change lives in `src/data/`:
 | File | What it holds |
 | --- | --- |
 | `site.ts` | Name, tagline, contact email, nav and footer links |
-| `plans.ts` | The four offerings, prices, inclusions, partnership terms |
+| `plans.ts` | The four engagements: positioning, prices, inclusions, capacity, how partnership capacity works. Prices must match the platform's `src/config/pricing.ts` |
 | `showcase.ts` | The eight showcase projects (images in `src/assets/showcase/`) |
 | `faq.ts` | The FAQ page's questions, grouped |
 | `process.ts` | How It Works: the four steps, Sprint deliverables, client workspace, focused FAQ |

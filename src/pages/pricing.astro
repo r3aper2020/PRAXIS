@@ -1,14 +1,14 @@
 ---
+import { Picture } from 'astro:assets';
 import Base from '../layouts/Base.astro';
 import PageHero from '../components/PageHero.astro';
-import SectionHead from '../components/SectionHead.astro';
 import PriceCard from '../components/PriceCard.astro';
-import PlanTerms from '../components/PlanTerms.astro';
 import Accordion from '../components/Accordion.astro';
 import ClosingCTA from '../components/ClosingCTA.astro';
 import PricingCalculator from '../components/PricingCalculator';
-import { plans } from '../data/plans';
+import { plans, sprintPlan as sprint, partnershipPlans, capacityFacts } from '../data/plans';
 import { pricingFaq } from '../data/faq';
+import { featuredProject } from '../data/showcase';
 import { contact } from '../data/site';
 
 const calcPlans = plans.filter((p) => p.calc).map((p) => ({ id: p.id, name: p.name, ...p.calc! }));
@@ -18,43 +18,199 @@ const faqLd = {
   '@type': 'FAQPage',
   mainEntity: pricingFaq.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })),
 };
+
+/** An illustrative partnership, built from existing showcase concepts. */
+const scenario = [
+  {
+    when: 'Month 1',
+    text: 'Explore an internal request workflow the operations team currently runs through email and spreadsheets.',
+    link: { label: 'Like the Operations Request Manager', href: '/showcase/operations-request-manager' },
+  },
+  {
+    when: 'Month 2',
+    text: 'Use what the team learned to refine that workflow, or evaluate a separate reporting dashboard for leadership instead.',
+    link: { label: 'Like Hyperion Ops', href: '/showcase/hyperion-ops' },
+  },
+  {
+    when: 'Month 3',
+    text: 'Explore the next priority on the list, such as a better onboarding process for new employees.',
+    link: { label: 'Like PeopleOps', href: '/showcase/peopleops' },
+  },
+];
 ---
 
-<Base title="Pricing" description="Prototype Sprints from $995. Innovation partnerships from $2,500 a month. Transparent pricing with approval before every charge, and a calculator to estimate your monthly cost." jsonLd={faqLd}>
+<Base title="Pricing" description="Prototype Sprints from $995 and monthly innovation partnerships from $2,500. Transparent pricing and capacity, a written scope before every charge, and a calculator to estimate monthly cost." jsonLd={faqLd}>
   <PageHero
     label="Pricing"
-    title="Transparent pricing. Approval before every charge."
-    lede="Start with a single Sprint or pick a partnership that matches how many ideas you have. Additional hours only ever happen after you approve them."
+    title="Invest in ideas before you invest in development."
+    lede="Explore a single concept through a focused Prototype Sprint, or establish an ongoing innovation capability with a dedicated monthly partnership."
   />
 
-  <section class="section rule">
-    <div class="wrap">
-      <div class="grid gap-6 pt-3 md:grid-cols-2 xl:grid-cols-4">
-        {plans.map((p, i) => <div data-reveal style={`--reveal-delay:${i * 80}ms`}><PriceCard plan={p} compact /></div>)}
-      </div>
-      <PlanTerms title="Retainer terms" />
+  <!-- The two engagement models -->
+  <section class="rule" aria-label="Two ways to work with us">
+    <div class="wrap grid gap-px overflow-hidden md:grid-cols-2">
+      <a href="#sprint" class="group py-8 pr-8 md:border-r md:border-line" data-reveal>
+        <p class="label">One-time</p>
+        <h2 class="mt-2 text-2xl group-hover:text-accent-hover">Prototype Sprints</h2>
+        <p class="mt-2 text-muted">For a specific idea, business problem, product feature or workflow you want to explore.</p>
+        <p class="num mt-4 text-white">From $995 per Sprint</p>
+      </a>
+      <a href="#partnerships" class="group border-t border-line py-8 md:border-t-0 md:pl-8" data-reveal style="--reveal-delay:80ms">
+        <p class="label">Monthly</p>
+        <h2 class="mt-2 text-2xl group-hover:text-accent-hover">Innovation partnerships</h2>
+        <p class="mt-2 text-muted">For organizations that regularly need to explore ideas or test opportunities, without diverting their own engineers.</p>
+        <p class="num mt-4 text-white">From $2,500 a month</p>
+      </a>
     </div>
   </section>
 
-  <section id="calculator" class="section rule scroll-mt-20">
+  <!-- Prototype Sprint -->
+  <section id="sprint" class="section rule scroll-mt-20" aria-labelledby="sprint-h">
+    <div class="wrap grid items-start gap-12 lg:grid-cols-[minmax(0,6fr)_minmax(0,5fr)] lg:gap-16">
+      <div data-reveal>
+        <p class="label">Prototype Sprint · {sprint.price} {sprint.priceNote}</p>
+        <h2 id="sprint-h" class="mt-3 text-3xl sm:text-4xl">{sprint.positioning}</h2>
+        <p class="mt-4 text-lg text-muted">{sprint.summary}</p>
+        <ul class="check-list mt-6">{sprint.features.map((f) => <li>{f}</li>)}</ul>
+        <p class="mt-6 border-l-2 border-accent/50 pl-4 text-sm text-muted">
+          $995 is the starting price for one clearly defined concept. The final price and delivery timeline are set by the scope you approve, and
+          more complex ideas are scoped and priced individually. Additional approved work is {sprint.extra.value.replace(' / hr', ' an hour')}.
+        </p>
+        <div class="mt-8 flex flex-wrap gap-3">
+          <a href={sprint.cta.href} class="btn btn-primary">{sprint.cta.label}</a>
+          <a href="/showcase/operations-request-manager" class="btn btn-ghost">Explore a $995 Sprint</a>
+        </div>
+      </div>
+      <figure data-reveal style="--reveal-delay:100ms">
+        <a href={featuredProject.demo} class="card card-hover block overflow-hidden p-1.5" aria-label={`Try the ${featuredProject.name} demo`}>
+          <Picture
+            src={featuredProject.image}
+            formats={['avif']}
+            fallbackFormat="webp"
+            widths={[600, 1000]}
+            sizes="(min-width: 1024px) 480px, 100vw"
+            alt={`${featuredProject.name}: an example of what a single Sprint can deliver`}
+            class="w-full rounded-lg"
+            loading="lazy"
+          />
+        </a>
+        <figcaption class="mt-3 text-sm text-muted-2">
+          An example Sprint: the {featuredProject.name}. <a href={featuredProject.demo} class="link">Try the interactive demo →</a>
+        </figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <!-- Partnerships -->
+  <section id="partnerships" class="section rule scroll-mt-20 bg-ink-2/40" aria-labelledby="partner-h">
     <div class="wrap">
-      <SectionHead
-        label="Monthly pricing calculator"
-        title="Estimate your monthly cost."
-        lede="Move the slider to the number of service hours you expect to use each month. We will show the cheapest plan for that volume and what each one would cost."
-      />
+      <div class="max-w-3xl" data-reveal>
+        <p class="label">Innovation partnerships</p>
+        <h2 id="partner-h" class="mt-3 text-3xl sm:text-4xl">An ongoing innovation capability, not a block of hours.</h2>
+        <p class="mt-4 text-lg text-muted">
+          Your partnership includes a defined amount of capacity each month. We work with you to prioritize ideas and agree achievable scopes within it,
+          so new ideas are explored as they come up rather than waiting for the next budget cycle.
+        </p>
+      </div>
+      <div class="mt-12 grid gap-6 pt-3 lg:grid-cols-3">
+        {partnershipPlans.map((p, i) => <div data-reveal style={`--reveal-delay:${i * 80}ms`}><PriceCard plan={p} /></div>)}
+      </div>
+
+      <div class="mt-14" data-reveal>
+        <h3 class="text-xl">How partnership capacity works</h3>
+        <dl class="mt-6 grid gap-x-10 gap-y-5 sm:grid-cols-2 lg:grid-cols-4">
+          {
+            capacityFacts.map((c) => (
+              <div>
+                <dt class="text-sm font-medium text-white">{c.title}</dt>
+                <dd class="mt-1 text-sm text-muted">{c.text}</dd>
+              </div>
+            ))
+          }
+        </dl>
+        <p class="mt-6 text-sm text-muted-2">No plan guarantees a set number of prototypes a month: how much fits depends on the scopes you approve.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Choosing -->
+  <section class="section rule" aria-labelledby="choose-h">
+    <div class="wrap">
+      <h2 id="choose-h" class="text-3xl sm:text-4xl" data-reveal>Which engagement is right for you?</h2>
+      <div class="mt-10 grid gap-8 border-t border-line pt-8 sm:grid-cols-2 lg:grid-cols-4">
+        {
+          plans.map((p, i) => (
+            <div data-reveal style={`--reveal-delay:${i * 60}ms`}>
+              <p class="font-display text-lg text-white">Choose {p.name} if</p>
+              <ul class="mt-3 grid gap-2 text-sm text-muted">
+                {p.chooseIf.map((a) => (
+                  <li class="flex gap-2.5"><span class="text-accent" aria-hidden="true">–</span>{a}</li>
+                ))}
+              </ul>
+              <a href={p.id === 'sprint' ? '#sprint' : `#${p.id}`} class="link mt-4 inline-block text-sm">{p.price} {p.priceNote} →</a>
+            </div>
+          ))
+        }
+      </div>
+    </div>
+  </section>
+
+  <!-- Illustrative partnership -->
+  <section class="section rule bg-ink-2/40" aria-labelledby="continuous-h">
+    <div class="wrap grid gap-10 lg:grid-cols-[minmax(0,4fr)_minmax(0,7fr)] lg:gap-16">
+      <div data-reveal>
+        <p class="label">Illustrative scenario</p>
+        <h2 id="continuous-h" class="mt-3 text-3xl sm:text-4xl">What continuous innovation can look like.</h2>
+        <p class="mt-4 text-muted">
+          A fictional distribution company with a steady stream of operational and product ideas, on an Innovation Partner plan. This is an illustration,
+          not a client case study.
+        </p>
+      </div>
+      <div data-reveal style="--reveal-delay:100ms">
+        <ol class="border-t border-line">
+          {
+            scenario.map((s) => (
+              <li class="grid gap-2 border-b border-line py-5 sm:grid-cols-[7rem_1fr] sm:gap-6">
+                <p class="num text-sm text-accent">{s.when}</p>
+                <div>
+                  <p class="text-white/90">{s.text}</p>
+                  <a href={s.link.href} class="link mt-1 inline-block text-sm">{s.link.label} →</a>
+                </div>
+              </li>
+            ))
+          }
+        </ol>
+        <p class="mt-4 text-sm text-muted-2">
+          What fits in a month depends on the scopes you approve and your plan’s capacity: some ideas take more than one month, others less. Each step
+          builds on what the last one taught the team.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Calculator -->
+  <section id="calculator" class="section rule scroll-mt-20" aria-labelledby="calc-h">
+    <div class="wrap">
+      <div class="max-w-3xl" data-reveal>
+        <p class="label">Monthly estimate</p>
+        <h2 id="calc-h" class="mt-3 text-3xl sm:text-4xl">Expecting more than one plan’s capacity?</h2>
+        <p class="mt-4 text-lg text-muted">
+          Move the slider to the service hours you expect to use in a typical month. It compares what each partnership would cost, including any
+          additional hours, which are always estimated and approved before they are used.
+        </p>
+      </div>
       <div class="mt-10" data-reveal>
         <PricingCalculator client:visible plans={calcPlans} />
       </div>
     </div>
   </section>
 
-  <section class="section rule">
+  <!-- Questions -->
+  <section class="section rule" aria-labelledby="pricing-faq-h">
     <div class="wrap grid gap-10 lg:grid-cols-[1fr_2fr] lg:gap-16">
       <div data-reveal>
         <p class="label">Pricing questions</p>
-        <h2 class="mt-3 text-3xl sm:text-4xl">Billing, explained.</h2>
-        <p class="mt-4 text-muted">The short answers to what people ask before their first Sprint.</p>
+        <h2 id="pricing-faq-h" class="mt-3 text-3xl sm:text-4xl">Billing and capacity, explained.</h2>
         <a href="/faq" class="link mt-6 inline-block text-sm">See all frequently asked questions →</a>
       </div>
       <div data-reveal style="--reveal-delay:100ms">
@@ -64,9 +220,9 @@ const faqLd = {
   </section>
 
   <ClosingCTA
-    title="Not sure which plan fits?"
+    title="Not sure which engagement fits?"
     text="Tell us about the idea and we will recommend the smallest engagement that answers your question. If it does not need a prototype at all, we will say so."
     primary={contact.idea}
-    secondary={{ label: 'Compare services', href: '/services' }}
+    secondary={contact.call}
   />
 </Base>

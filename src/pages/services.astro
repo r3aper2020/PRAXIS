@@ -1,71 +1,114 @@
 ---
+import { Picture } from 'astro:assets';
 import Base from '../layouts/Base.astro';
 import PageHero from '../components/PageHero.astro';
 import SectionHead from '../components/SectionHead.astro';
-import PriceCard from '../components/PriceCard.astro';
-import PlanTerms from '../components/PlanTerms.astro';
 import MethodologyStrip from '../components/MethodologyStrip.astro';
 import ClosingCTA from '../components/ClosingCTA.astro';
-import { plans, prototypeKinds } from '../data/plans';
+import { sprintPlan as sprint, partnershipPlans, prototypeKinds } from '../data/plans';
+import { featuredProject } from '../data/showcase';
 import { contact } from '../data/site';
 
-const sprint = plans[0];
-const partnerships = plans.slice(1);
+/**
+ * Services explains outcomes and the two ways to engage; Pricing carries the
+ * commercial detail (capacity, rates, billing, the calculator). Each plan
+ * links to its place on the Pricing page rather than repeating it.
+ */
 ---
 
-<Base title="Services" description="One fixed-price Prototype Sprint to validate an idea, or a monthly innovation partnership to keep validating them. Every engagement produces a working prototype on synthetic data.">
+<Base title="Services" description="A Prototype Sprint to experience one idea before investing in it, or an innovation partnership for an ongoing capability to explore ideas. Every engagement produces working software and an informed decision.">
   <PageHero
     label="Services"
-    title="One Sprint to validate an idea. A partnership to keep validating them."
-    lede="Every engagement produces the same thing: a working, interactive prototype on realistic synthetic data that your organization can click through and decide on. The only question is whether you need one or a steady supply."
+    title="One Sprint to explore an idea. A partnership to keep exploring."
+    lede="Every engagement produces the same thing: working, interactive software on realistic synthetic data that your organization can try and decide on. The only question is whether you have one idea to test or a steady flow of them."
     primary={contact.idea}
-    secondary={{ label: 'Compare pricing', href: '/pricing' }}
+    secondary={{ label: 'See pricing', href: '/pricing' }}
   />
 
   <!-- Prototype Sprint -->
-  <section class="section rule">
-    <div class="wrap grid gap-12 lg:grid-cols-2 lg:gap-16">
+  <section id="sprint" class="section rule scroll-mt-20">
+    <div class="wrap grid items-start gap-12 lg:grid-cols-[minmax(0,6fr)_minmax(0,5fr)] lg:gap-16">
       <div data-reveal>
         <p class="label">Prototype Sprint</p>
-        <h2 class="mt-3 text-3xl sm:text-4xl">The natural place to start.</h2>
+        <h2 class="mt-3 text-3xl sm:text-4xl">{sprint.positioning}</h2>
         <div class="prose-site mt-6">
           <p>
-            One concept, one focus, one decision. A Sprint takes a single idea and turns it into working software you can try, typically in 3–5 business days after you approve the scope. It is the fastest way to find out whether something deserves a budget.
+            One concept, one focus, one decision. A Sprint takes a single idea and turns it into working software you can try, typically in 3–5 business
+            days after you approve the scope. It is the quickest way to find out whether something deserves a development budget.
           </p>
           <p>
-            We write the requirements with you, you approve them, and only then do we build. If an idea is bigger than a Sprint, we say so and scope it separately rather than squeezing it in.
+            We write the plan with you, you approve it, and only then do we build. If an idea is bigger than a Sprint, we say so and scope it separately
+            rather than squeezing it in.
           </p>
         </div>
-        <div class="mt-8 grid gap-4 sm:grid-cols-2">
-          <div class="card p-4">
-            <p class="text-sm font-medium text-white">Complex requests</p>
-            <p class="mt-1 text-sm text-muted">Multi-system or multi-team concepts are scoped and priced individually before anything starts.</p>
-          </div>
-          <div class="card p-4">
-            <p class="text-sm font-medium text-white">Nothing charged before sign-off</p>
-            <p class="mt-1 text-sm text-muted">You approve written requirements first. Payment follows approval, never the other way around.</p>
-          </div>
+        <p class="label-muted mt-8">Suits</p>
+        <ul class="mt-3 grid gap-2 text-sm text-white/85">
+          {sprint.audience.map((a) => <li class="flex gap-2.5"><span class="text-accent" aria-hidden="true">–</span>{a}</li>)}
+        </ul>
+        <div class="mt-8 flex flex-wrap gap-3">
+          <a href={sprint.cta.href} class="btn btn-primary">{sprint.cta.label}</a>
+          <a href="/showcase/operations-request-manager" class="btn btn-ghost">Explore a $995 Sprint</a>
         </div>
-        <a href="/showcase/operations-request-manager" class="link mt-6 inline-block text-sm">See what a Sprint can look like, and try the example →</a>
+        <a href="/pricing#sprint" class="link mt-5 inline-block text-sm">{sprint.price} {sprint.priceNote}: what is included and how the price is set →</a>
       </div>
-      <div data-reveal style="--reveal-delay:120ms">
-        <PriceCard plan={sprint} />
-      </div>
+      <figure data-reveal style="--reveal-delay:100ms">
+        <a href={featuredProject.demo} class="card card-hover block overflow-hidden p-1.5" aria-label={`Try the ${featuredProject.name} demo`}>
+          <Picture
+            src={featuredProject.image}
+            formats={['avif']}
+            fallbackFormat="webp"
+            widths={[600, 1000]}
+            sizes="(min-width: 1024px) 480px, 100vw"
+            alt={`${featuredProject.name}: an example of what a single Sprint can deliver`}
+            class="w-full rounded-lg"
+            loading="lazy"
+          />
+        </a>
+        <figcaption class="mt-3 text-sm text-muted-2">
+          An example Sprint, the {featuredProject.name}. <a href={featuredProject.demo} class="link">Try it →</a>
+        </figcaption>
+      </figure>
     </div>
   </section>
 
   <!-- Partnerships -->
-  <section id="partnerships" class="section rule scroll-mt-20">
+  <section id="partnerships" class="section rule scroll-mt-20 bg-ink-2/40">
     <div class="wrap">
       <SectionHead
-        label="Monthly partnerships"
-        title="Innovation partnerships for organizations with more than one idea."
-        lede="A reserved monthly capacity of engineering hours, a request portal and a regular strategy meeting. Submit ideas as they come; we prototype them in priority order."
+        label="Innovation partnerships"
+        title="An ongoing innovation capability for organizations with more than one idea."
+        lede="A partnership turns the same four steps into something you can rely on: ideas are prioritized with you, each is scoped and approved, and your own engineers stay focused on production work. Choose the level that matches how much your organization wants to explore."
       />
-      <div class="mt-12 grid gap-6 pt-3 lg:grid-cols-3">
-        {partnerships.map((p, i) => <div data-reveal style={`--reveal-delay:${i * 90}ms`}><PriceCard plan={p} /></div>)}
+      <div class="mt-12 border-t border-line">
+        {
+          partnershipPlans.map((p) => (
+            <article id={p.id} class="grid scroll-mt-24 gap-6 border-b border-line py-10 lg:grid-cols-[minmax(0,4fr)_minmax(0,4fr)_minmax(0,3fr)] lg:gap-12" data-reveal>
+              <div>
+                <h3 class="text-2xl">{p.name}</h3>
+                <p class="mt-2 font-display text-xl leading-snug text-white/90">{p.positioning}</p>
+                <p class="mt-3 text-muted">{p.summary}</p>
+              </div>
+              <div>
+                <p class="label-muted">Suits</p>
+                <ul class="mt-3 grid gap-2 text-sm text-white/85">
+                  {p.audience.map((a) => <li class="flex gap-2.5"><span class="text-accent" aria-hidden="true">–</span>{a}</li>)}
+                </ul>
+              </div>
+              <div class="flex flex-col items-start gap-3 lg:items-stretch">
+                <p class="num text-white">
+                  {p.price} <span class="text-sm text-muted">{p.priceNote}</span>
+                </p>
+                <a href={p.cta.href} class="btn btn-ghost">{p.cta.label}</a>
+                <a href={`/pricing#${p.id}`} class="link text-sm">Capacity and what is included →</a>
+              </div>
+            </article>
+          ))
+        }
       </div>
-      <PlanTerms />
+      <p class="mt-8 flex flex-wrap gap-x-6 gap-y-2 text-sm">
+        <a href="/how-it-works" class="link">How the process works →</a>
+        <a href="/use-cases" class="link">Where Praxis fits your business →</a>
+      </p>
     </div>
   </section>
 
@@ -87,6 +130,7 @@ const partnerships = plans.slice(1);
           ))
         }
       </div>
+      <a href="/showcase" class="link mt-8 inline-block text-sm">See examples in the showcase →</a>
     </div>
   </section>
 
