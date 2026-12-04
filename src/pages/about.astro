@@ -1,43 +1,107 @@
 ---
+import { Picture } from 'astro:assets';
 import Base from '../layouts/Base.astro';
 import PageHero from '../components/PageHero.astro';
-import SectionHead from '../components/SectionHead.astro';
-import MethodologyStrip from '../components/MethodologyStrip.astro';
-import ClosingCTA from '../components/ClosingCTA.astro';
-import { aboutParagraphs, workPrinciples } from '../data/about';
+import TeamProfiles from '../components/TeamProfiles.astro';
+import { narrative, principles, judgment, workingWithUs, comparisons, practices } from '../data/company';
+import { team } from '../data/team';
+import { featuredProject } from '../data/showcase';
+import { contact } from '../data/site';
+
+/**
+ * About: who Praxis is, why it exists, what it believes and why customers can
+ * trust the approach. How the engineering works in detail lives on the
+ * Methodology page; this page links there rather than repeating it.
+ */
 ---
 
-<Base title="About" description="Praxis RPT is an outsourced innovation partner, not a traditional software development agency. We help organizations try ideas before they build them.">
+<Base
+  title="About"
+  description="Praxis RPT is an engineering-led rapid prototyping company. Experienced engineers, accelerated by in-house AI tooling, help organizations experience software ideas before investing in full development."
+>
   <PageHero
     label="About"
-    title="We help organizations try ideas before they build them."
-    lede="We are an outsourced innovation partner, not a traditional software development agency."
+    title="Built by engineers who believe ideas deserve to be experienced."
+    lede="Praxis RPT helps organizations try software ideas as working prototypes before they commit to building them."
   />
 
-  <section class="section rule">
-    <div class="wrap grid gap-10 lg:grid-cols-[2fr_3fr] lg:gap-16">
+  <!-- Why we exist -->
+  <section class="section rule" aria-labelledby="why-h">
+    <div class="wrap grid gap-10 lg:grid-cols-[minmax(0,4fr)_minmax(0,7fr)] lg:gap-16">
       <div data-reveal>
-        <p class="label">Why we exist</p>
-        <p class="mt-4 font-display text-3xl leading-tight text-white sm:text-4xl">
-          Most software projects fail at the idea stage. Nobody notices until the budget is gone.
-        </p>
+        <p class="label">Why Praxis exists</p>
+        <h2 id="why-h" class="mt-3 text-3xl sm:text-4xl">Decisions deserve something real to react to.</h2>
       </div>
-      <div class="prose-site text-[1.05rem]" data-reveal style="--reveal-delay:100ms">
-        {aboutParagraphs.map((p) => <p>{p}</p>)}
+      <div class="prose-site text-[1.1rem] leading-relaxed" data-reveal style="--reveal-delay:100ms">
+        {narrative.map((p) => <p>{p}</p>)}
       </div>
     </div>
   </section>
 
-  <section class="section rule">
+  <!-- What we believe -->
+  <section class="section rule bg-ink-2/40" aria-labelledby="believe-h">
     <div class="wrap">
-      <SectionHead label="Principles" title="How we work." />
-      <div class="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div class="max-w-3xl" data-reveal>
+        <p class="label">What we believe</p>
+        <h2 id="believe-h" class="mt-3 text-3xl sm:text-4xl">Engineering expertise. A better way to explore ideas.</h2>
+      </div>
+      <ol class="mt-12 grid gap-x-12 border-t border-line sm:grid-cols-2 lg:grid-cols-3">
         {
-          workPrinciples.map((p, i) => (
-            <div class="card p-6" data-reveal style={`--reveal-delay:${(i % 3) * 80}ms`}>
-              <p class="num text-sm text-accent">{p.n}</p>
-              <h3 class="mt-3 text-xl">{p.title}</h3>
+          principles.map((p, i) => (
+            <li class="border-b border-line py-6" data-reveal style={`--reveal-delay:${(i % 3) * 60}ms`}>
+              <p class="num text-xs text-accent">{String(i + 1).padStart(2, '0')}</p>
+              <h3 class="mt-2 text-xl">{p.title}</h3>
               <p class="mt-2 text-sm text-muted">{p.text}</p>
+            </li>
+          ))
+        }
+      </ol>
+    </div>
+  </section>
+
+  <!-- Human engineering, and what working with us is like -->
+  <section class="section rule" aria-labelledby="humans-h">
+    <div class="wrap grid gap-12 lg:grid-cols-2 lg:gap-16">
+      <div data-reveal>
+        <p class="label">Accelerated by AI. Engineered by humans.</p>
+        <h2 id="humans-h" class="mt-3 text-3xl sm:text-4xl">AI speeds up the work. Engineers make the calls.</h2>
+        <p class="mt-4 text-muted">
+          Praxis is run by experienced software engineers who were building software long before generative AI. Our in-house AI tooling is an
+          accelerator, not a substitute for engineering judgment, and that judgment matters most in the places a generated answer cannot be trusted
+          on its own:
+        </p>
+        <ul class="mt-6 grid gap-2.5 text-sm text-white/85">
+          {judgment.map((j) => <li class="flex gap-3"><span class="mt-2 h-1 w-1 flex-none rounded-full bg-accent" aria-hidden="true" />{j}</li>)}
+        </ul>
+        <a href="/methodology" class="link mt-6 inline-block text-sm">How this works in practice: our methodology →</a>
+      </div>
+      <div data-reveal style="--reveal-delay:100ms">
+        <p class="label-muted">Working with an engineering-led company</p>
+        <p class="mt-3 font-display text-2xl leading-snug text-white">
+          The people you talk to are the engineers who scope and build your prototype, not a layer of account managers.
+        </p>
+        <ul class="mt-6 border-t border-line">
+          {workingWithUs.map((w) => <li class="border-b border-line py-3 text-sm text-white/85">{w}</li>)}
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- How we differ -->
+  <section class="section rule bg-ink-2/40" aria-labelledby="differ-h">
+    <div class="wrap">
+      <div class="max-w-3xl" data-reveal>
+        <p class="label">Where Praxis fits</p>
+        <h2 id="differ-h" class="mt-3 text-3xl sm:text-4xl">A different approach to bringing ideas to life.</h2>
+        <p class="mt-4 text-muted">Each of these is the right answer for some questions. Praxis is built for the moment before a build decision.</p>
+      </div>
+      <div class="mt-10 grid gap-x-12 border-t border-line md:grid-cols-2">
+        {
+          comparisons.map((c, i) => (
+            <div class="border-b border-line py-6" data-reveal style={`--reveal-delay:${(i % 2) * 60}ms`}>
+              <h3 class="text-lg">{c.title}</h3>
+              <p class="mt-2 text-sm text-muted">{c.them}</p>
+              <p class="mt-2 border-l-2 border-accent/50 pl-3 text-sm text-white/85">{c.us}</p>
             </div>
           ))
         }
@@ -45,6 +109,83 @@ import { aboutParagraphs, workPrinciples } from '../data/about';
     </div>
   </section>
 
-  <MethodologyStrip />
-  <ClosingCTA />
+  <!-- Trust -->
+  <section class="section rule" aria-labelledby="trust-h">
+    <div class="wrap">
+      <div class="max-w-3xl" data-reveal>
+        <p class="label">How we work with you</p>
+        <h2 id="trust-h" class="mt-3 text-3xl sm:text-4xl">Built around transparency and customer control.</h2>
+      </div>
+      <dl class="mt-10 grid gap-x-12 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
+        {
+          practices.map((p, i) => (
+            <div data-reveal style={`--reveal-delay:${(i % 3) * 60}ms`}>
+              <dt class="font-display text-lg text-white">{p.title}</dt>
+              <dd class="mt-2 text-sm text-muted">{p.text}</dd>
+            </div>
+          ))
+        }
+      </dl>
+      <p class="mt-10 max-w-3xl border-l-2 border-accent/50 pl-4 text-sm text-muted" data-reveal>
+        Please do not send passwords, real customer data or confidential technical details through the inquiry form. If your idea genuinely needs
+        real data, we agree in writing how it will be handled before anything is shared. Read the <a href="/privacy" class="link">privacy policy</a>{' '}
+        and <a href="/terms" class="link">terms</a> for the details.
+      </p>
+    </div>
+  </section>
+
+  <!-- Evidence -->
+  <section class="section rule bg-ink-2/40" aria-labelledby="evidence-h">
+    <div class="wrap grid items-center gap-12 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:gap-16">
+      <div data-reveal>
+        <p class="label">Our work</p>
+        <h2 id="evidence-h" class="mt-3 text-3xl sm:text-4xl">Don’t just take our word for it. Experience the work.</h2>
+        <p class="mt-4 text-muted">
+          You can judge the quality of what we build before you start a conversation. Our showcase concepts and the interactive Sprint example are
+          internal demonstrations on synthetic data, built to show what we deliver. They are not client engagements.
+        </p>
+        <ul class="mt-6 grid gap-2.5 text-sm">
+          <li><a href={featuredProject.demo} class="link">Try the Operations Request Manager demo →</a></li>
+          <li><a href="/showcase/operations-request-manager" class="link">See what a $995 Sprint can look like →</a></li>
+          <li><a href="/showcase" class="link">Explore the full showcase →</a></li>
+          <li><a href="/methodology" class="link">Read how we build →</a></li>
+        </ul>
+      </div>
+      <a href={featuredProject.demo} class="card card-hover block overflow-hidden p-1.5" data-reveal style="--reveal-delay:100ms" aria-label={`Try the ${featuredProject.name} demo`}>
+        <Picture
+          src={featuredProject.image}
+          formats={['avif']}
+          fallbackFormat="webp"
+          widths={[600, 1000]}
+          sizes="(min-width: 1024px) 560px, 100vw"
+          alt={`${featuredProject.name}: an interactive Sprint example built by Praxis`}
+          class="w-full rounded-lg"
+          loading="lazy"
+        />
+      </a>
+    </div>
+  </section>
+
+  <TeamProfiles members={team} />
+
+  <!-- Invitation -->
+  <section class="section relative overflow-hidden">
+    <div class="pointer-events-none absolute inset-0 glow" aria-hidden="true"></div>
+    <div class="wrap relative">
+      <div class="mx-auto max-w-2xl text-center" data-reveal>
+        <h2 class="text-3xl sm:text-4xl lg:text-5xl">Let’s explore what your idea could become.</h2>
+        <p class="mt-5 text-lg text-muted">
+          You don’t need a technical specification or a finished product plan. Start with a conversation, and we’ll help you decide whether a prototype
+          is the right next step.
+        </p>
+        <div class="mt-8 flex flex-wrap justify-center gap-3">
+          <a href={contact.idea.href} class="btn btn-primary">{contact.idea.label}</a>
+          <a href={contact.work.href} class="btn btn-ghost">{contact.work.label}</a>
+        </div>
+        <p class="mt-6 text-sm">
+          <a href={contact.call.href} class="link">Or {contact.call.label.toLowerCase()} →</a>
+        </p>
+      </div>
+    </div>
+  </section>
 </Base>

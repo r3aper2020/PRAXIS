@@ -406,7 +406,7 @@ export default function ContactForm({
             value={values.idea}
             onChange={(e) => set('idea', e.target.value)}
           />
-          <p id="idea-hint" className="hint">A few sentences is enough. Kept confidential; we are happy to sign an NDA.</p>
+          <p id="idea-hint" className="hint">A few sentences is enough. Kept confidential; we are happy to sign an NDA. Please leave out passwords and real customer data.</p>
           <Err k="idea" />
         </div>
       )}

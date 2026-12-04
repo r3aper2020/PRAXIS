@@ -39,7 +39,9 @@ All copy that is likely to change lives in `src/data/`:
 | `showcase.ts` | The eight showcase projects (images in `src/assets/showcase/`) |
 | `faq.ts` | The FAQ page's questions, grouped |
 | `process.ts` | How It Works: the four steps, Sprint deliverables, client workspace, focused FAQ |
-| `methodology.ts`, `about.ts` | Methodology topics and About principles |
+| `methodology.ts` | Methodology topics |
+| `company.ts` | About page: narrative, principles, how we differ, customer practices |
+| `team.ts` | The people behind Praxis (empty until real, approved profiles are added; the section stays hidden while empty) |
 | `useCases.ts` | The Use Cases page's five customer segments |
 
 Pages are in `src/pages/`; shared blocks in `src/components/`.

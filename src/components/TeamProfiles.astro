@@ -1,0 +1,47 @@
+---
+import { Picture } from 'astro:assets';
+import type { TeamMember } from '../data/team';
+
+/**
+ * The people behind Praxis. Renders nothing when the list is empty, so no
+ * placeholder ever reaches the public site (see src/data/team.ts).
+ */
+interface Props { members: TeamMember[] }
+const { members } = Astro.props;
+---
+
+{
+  members.length > 0 && (
+    <section class="section rule" aria-labelledby="team-h">
+      <div class="wrap">
+        <p class="label" data-reveal>The people behind Praxis</p>
+        <h2 id="team-h" class="mt-3 max-w-3xl text-3xl sm:text-4xl" data-reveal>
+          The engineers you will work with.
+        </h2>
+        <ul class:list={['mt-12 grid gap-12', members.length > 1 && 'md:grid-cols-2']}>
+          {members.map((m) => (
+            <li class="grid gap-6 sm:grid-cols-[9rem_minmax(0,1fr)]" data-reveal>
+              {m.photo ? (
+                <Picture src={m.photo} formats={['avif']} fallbackFormat="webp" widths={[288]} sizes="144px" alt={`${m.name}, ${m.role}`} class="aspect-[4/5] w-36 rounded-lg object-cover" />
+              ) : (
+                <span class="hidden sm:block" aria-hidden="true" />
+              )}
+              <div>
+                <h3 class="text-xl">{m.name}</h3>
+                <p class="mt-1 font-mono text-xs uppercase tracking-[0.14em] text-muted">{m.role}</p>
+                <p class="mt-4 text-muted">{m.bio}</p>
+                {m.philosophy && <p class="mt-4 border-l-2 border-accent/50 pl-4 text-white/85">{m.philosophy}</p>}
+                {m.focus && m.focus.length > 0 && <p class="mt-4 text-sm text-muted-2">{m.focus.join(' · ')}</p>}
+                {m.linkedin && (
+                  <a href={m.linkedin} class="link mt-4 inline-block text-sm" rel="noopener" target="_blank">
+                    LinkedIn profile →
+                  </a>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
+  )
+}
