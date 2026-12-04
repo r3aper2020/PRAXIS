@@ -3,7 +3,7 @@ import type { User } from 'firebase/auth';
 import { collection, doc, onSnapshot, orderBy, query } from 'firebase/firestore';
 import { firebase } from '../lib/firebase';
 import Discovery from './Discovery';
-import { BookingCard, Composer, DeleteInquiry, DeletePerson, FollowUp, NoteBox, Pill, StatusSelect, sourceRows, type EmailPreset } from './parts';
+import { BookingCard, Composer, DeleteInquiry, DeletePerson, FollowUp, NoteBox, Pill, sourceRows, type EmailPreset } from './parts';
 import {
   agoDate,
   dateTime,
@@ -13,6 +13,7 @@ import {
   groupPeople,
   isClosed,
   isDue,
+  setStatus,
   shortDate,
   startOfDay,
   statusOf,
@@ -21,6 +22,7 @@ import {
   type AdminProfile,
   type Inquiry,
   type Person,
+  type StatusId,
 } from './shared';
 
 /**
@@ -310,7 +312,7 @@ function ClientPage({
   ];
 
   return (
-    <article className="mx-auto max-w-3xl px-5 pb-12 pt-5 sm:px-8 sm:pt-7">
+    <article className="mx-auto max-w-4xl px-5 pb-12 pt-5 sm:px-8 sm:pt-7">
       <button type="button" className="link-quiet mb-4 text-sm md:hidden" onClick={onBack}>
         ← Everyone
       </button>
@@ -327,7 +329,7 @@ function ClientPage({
             <a className="link" href={`mailto:${p.email}`}>{p.email}</a>
           </p>
         </div>
-        <button type="button" className="btn btn-primary btn-sm" onClick={() => startEmail()}>
+        <button type="button" className="btn btn-primary btn-sm w-full sm:w-auto" onClick={() => startEmail()}>
           Email {first}
         </button>
       </header>
@@ -375,7 +377,16 @@ function ClientPage({
       <div className="mt-6">
         {tab === 'overview' && (
           <>
-            <Overview person={p} inquiry={current} by={by} projectNames={projectNames} onTab={setTab} />
+            <Overview
+              person={p}
+              inquiry={current}
+              by={by}
+              projectNames={projectNames}
+              entries={entries}
+              requestLabel={several ? (id) => requestLabel(p.inquiries.find((i) => i.id === id) ?? current) : null}
+              onTab={setTab}
+              onEmail={(withPreset) => startEmail(withPreset ?? null)}
+            />
             <div className="mt-10 border-t border-line pt-6">
               <DeletePerson name={p.name} inquiries={p.inquiries} onDeleted={onBack} />
             </div>
@@ -467,106 +478,386 @@ function ClientPage({
 
 /* ------------------------------------------------------------ Overview */
 
+/* ------------------------------------------------------------ Overview */
+
+/** The working stages in order; Lost and Archived sit outside the track. */
+const TRACK: StatusId[] = ['new', 'contacted', 'call-booked', 'scoping', 'won'];
+
+/** Where a request stands, as a bar you can click to move it along. */
+function StageTrack({ inquiry: i, by }: { inquiry: Inquiry; by: string }) {
+  const [problem, setProblem] = useState(false);
+  const closedOut = i.status === 'lost' || i.status === 'archived';
+  const at = TRACK.indexOf(i.status);
+  const move = (s: StatusId) => {
+    if (s === i.status) return;
+    setProblem(false);
+    setStatus(i.id, s, by).catch(() => setProblem(true));
+  };
+  return (
+    <section aria-labelledby="stage-h">
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 id="stage-h" className="text-xs font-medium uppercase tracking-wider text-muted-2">Stage</h2>
+        <span className="flex gap-3 text-xs text-muted-2">
+          {closedOut ? (
+            <>
+              <span className="text-white/70">Closed as {statusOf(i.status).label}</span>
+              <button type="button" className="text-accent hover:text-accent-hover" onClick={() => move('contacted')}>
+                Reopen
+              </button>
+            </>
+          ) : (
+            <>
+              <button type="button" className="hover:text-white" onClick={() => move('lost')}>
+                Mark lost
+              </button>
+              <button type="button" className="hover:text-white" onClick={() => move('archived')}>
+                Archive
+              </button>
+            </>
+          )}
+        </span>
+      </div>
+      <ol className="mt-2 grid grid-cols-5 gap-1.5">
+        {TRACK.map((s, n) => {
+          const done = !closedOut && n < at;
+          const current = !closedOut && n === at;
+          const won = s === 'won' && current;
+          return (
+            <li key={s}>
+              <button
+                type="button"
+                onClick={() => move(s)}
+                aria-current={current ? 'step' : undefined}
+                className="group block w-full text-left"
+                title={current ? undefined : `Move to ${statusOf(s).label}`}
+              >
+                <span
+                  className={`block h-1.5 rounded-full transition-colors ${won ? 'bg-emerald-400' : current || done ? 'bg-accent' : 'bg-white/[0.08] group-hover:bg-white/20'} ${done ? 'opacity-60' : ''}`}
+                />
+                <span className={`mt-1.5 block text-[0.72rem] leading-tight sm:text-xs ${current ? 'font-medium text-white' : done ? 'text-muted' : 'text-muted-2 group-hover:text-white/80'}`}>
+                  {statusOf(s).label}
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+      {problem && <p className="mt-1 text-xs text-red-300" role="alert">Could not change the stage.</p>}
+    </section>
+  );
+}
+
+const relDay = (d: Date) => {
+  const days = Math.round((startOfDay(d).getTime() - startOfDay(new Date()).getTime()) / 864e5);
+  return days === 0 ? 'today' : days === 1 ? 'tomorrow' : days === -1 ? 'yesterday' : dayLabel.format(d);
+};
+
+function Card({ title, action, children, tone = '' }: { title: string; action?: React.ReactNode; children: React.ReactNode; tone?: string }) {
+  return (
+    <section className={`rounded-xl border p-4 ${tone || 'border-line'}`} aria-label={title}>
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 className="text-xs font-medium uppercase tracking-wider text-muted-2">{title}</h2>
+        {action}
+      </div>
+      <div className="mt-3">{children}</div>
+    </section>
+  );
+}
+
 function Overview({
   person: p,
   inquiry: i,
   by,
   projectNames,
+  entries,
+  requestLabel,
   onTab,
+  onEmail,
 }: {
   person: Person;
   inquiry: Inquiry;
   by: string;
   projectNames: Record<string, string>;
+  /** History for everything this person sent, newest first. */
+  entries: Entry[];
+  requestLabel: ((inquiryId: string) => string) | null;
   onTab: (t: Tab) => void;
+  onEmail: (preset?: EmailPreset) => void;
 }) {
+  const first = p.name.split(/\s+/)[0];
+  const closed = isClosed(i.status);
   const state = followUpState(i);
-  const qs = i.discovery?.status === 'ready' ? (i.discovery.questions ?? []) : [];
-  const open = qs.filter((q) => !q.answered).length;
+  const d = i.discovery;
+  const qs = d?.status === 'ready' ? (d.questions ?? []) : [];
+  const before = qs.filter((q) => q.timing === 'before');
+  const onCall = qs.filter((q) => q.timing === 'call');
+  const openBefore = before.filter((q) => !q.answered).length;
+  const qn = i.questionnaire;
+  const now = Date.now();
+  const callAt = i.booking?.status === 'booked' ? (i.booking.startTime?.toDate() ?? null) : null;
+  const callEnd = i.booking?.endTime?.toDate() ?? callAt;
+  const callSoon = callAt && callAt.getTime() > now && callAt.getTime() - now < 2 * 864e5;
+  const callJustHappened = callEnd && callEnd.getTime() < now && now - callEnd.getTime() < 14 * 864e5 && i.status === 'call-booked';
+  const answeredRecently = qn?.submittedAt && now - qn.submittedAt.toMillis() < 14 * 864e5;
 
-  const todo: { key: string; icon: IconName; tone: string; title: string; detail?: string; action?: () => void; actionLabel?: string }[] = [];
+  /* ---- What needs doing, most urgent first */
+  type Todo = { key: string; icon: IconName; tone: string; title: string; detail?: string; action?: React.ReactNode };
+  const todo: Todo[] = [];
+  const btn = (label: string, onClick: () => void, primary = false) => (
+    <button type="button" className={`btn btn-sm ${primary ? 'btn-primary' : 'btn-ghost'}`} onClick={onClick}>
+      {label}
+    </button>
+  );
+  if (callSoon && callAt)
+    todo.push({
+      key: 'call',
+      icon: 'calendar',
+      tone: 'bg-violet-400/15 text-violet-200',
+      title: `Discovery call ${relDay(callAt)} at ${timeLabel.format(callAt)}`,
+      detail: onCall.some((q) => !q.answered) ? `${onCall.filter((q) => !q.answered).length} questions to talk through` : undefined,
+      action: i.booking?.meetingUrl ? (
+        <a className="btn btn-primary btn-sm" href={i.booking.meetingUrl} target="_blank" rel="noopener">
+          Join
+        </a>
+      ) : (
+        btn('Prepare', () => onTab('discovery'))
+      ),
+    });
   if (i.status === 'new')
-    todo.push({ key: 'new', icon: 'inbox', tone: 'bg-sky-400/15 text-sky-200', title: `New ${i.intent === 'call' ? 'call request' : 'idea'}: read it and reply`, action: () => onTab('request'), actionLabel: 'Read' });
+    todo.push({
+      key: 'new',
+      icon: 'inbox',
+      tone: 'bg-sky-400/15 text-sky-200',
+      title: `New ${i.intent === 'call' ? 'call request' : 'idea'}: reply to ${first}`,
+      detail: 'Their message is below.',
+      action: btn('Reply', () => onEmail(), true),
+    });
   if ((state === 'overdue' || state === 'today') && i.followUpAt)
     todo.push({
       key: 'fu',
       icon: 'clock',
-      tone: 'bg-amber-400/15 text-amber-200',
+      tone: state === 'overdue' ? 'bg-red-400/15 text-red-200' : 'bg-amber-400/15 text-amber-200',
       title: state === 'overdue' ? `Follow-up overdue since ${dayLabel.format(i.followUpAt.toDate())}` : 'Follow-up due today',
       detail: i.followUpNote || undefined,
-      action: () => onTab('emails'),
-      actionLabel: 'Email',
+      action: btn('Email', () => onEmail()),
     });
-  if (open > 0 && !isClosed(i.status))
+  if (callJustHappened)
     todo.push({
-      key: 'dq',
+      key: 'after',
+      icon: 'status',
+      tone: 'bg-amber-400/15 text-amber-200',
+      title: 'The call has happened. Move on to scoping?',
+      action: btn('Move to Scoping', () => setStatus(i.id, 'scoping', by).catch(() => undefined)),
+    });
+  if (answeredRecently && !closed)
+    todo.push({
+      key: 'answers',
+      icon: 'note',
+      tone: 'bg-emerald-400/15 text-emerald-200',
+      title: `${first} answered ${qn?.answers ?? 'some'} pre-call question${qn?.answers === 1 ? '' : 's'}`,
+      detail: `${relDay(qn!.submittedAt!.toDate()).replace(/^./, (c) => c.toUpperCase())}, through the questions link.`,
+      action: btn('Read', () => onTab('discovery')),
+    });
+  if (!closed && openBefore > 0 && !qn?.sentAt && !(callEnd && callEnd.getTime() < now))
+    todo.push({
+      key: 'send',
       icon: 'spark',
       tone: 'bg-emerald-400/15 text-emerald-200',
-      title: open === qs.length ? `${open} discovery question${open === 1 ? '' : 's'} to answer` : `${open} of ${qs.length} discovery questions still open`,
-      action: () => onTab('discovery'),
-      actionLabel: 'Review',
+      title: `Send ${first} the pre-call questions`,
+      detail: `${openBefore} question${openBefore === 1 ? '' : 's'} Claude drafted. Review them first.`,
+      action: btn('Review', () => onTab('discovery')),
     });
-  if (i.discovery?.status === 'drafting') todo.push({ key: 'dd', icon: 'spark', tone: 'bg-emerald-400/15 text-emerald-200', title: 'Claude is drafting discovery questions' });
+  if (d?.status === 'drafting') todo.push({ key: 'dd', icon: 'spark', tone: 'bg-emerald-400/15 text-emerald-200', title: 'Claude is drafting discovery questions' });
 
-  const facts: [string, string][] = [
-    ['Email', p.email],
-    ['Company', p.company],
-    ['First contact', p.firstContact ? dayLabel.format(p.firstContact) : ''],
-    ['Last contact', agoDate(p.lastContact)],
-    ...sourceRows(i, projectNames),
-  ];
+  const chips = sourceRows(i, projectNames).map(([k, v]) => (k === 'Came in through' ? v : `${k}: ${v}`));
+  const long = (i.message ?? '').length > 320 || (i.message ?? '').split('\n').length > 5;
 
   return (
-    <div className="grid gap-7">
-      {todo.length > 0 && (
-        <section aria-labelledby="todo-h">
-          <h2 id="todo-h" className="text-sm font-medium text-white">To do</h2>
-          <ul className="mt-3 divide-y divide-line overflow-hidden rounded-xl border border-line">
-            {todo.map((t) => (
-              <li key={t.key} className="flex items-center gap-3 bg-white/[0.015] px-4 py-3">
-                <span className={`grid h-8 w-8 flex-none place-items-center rounded-full ${t.tone}`}>
-                  <Icon name={t.icon} />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-sm text-white/90">{t.title}</span>
-                  {t.detail && <span className="block truncate text-xs text-muted">{t.detail}</span>}
-                </span>
-                {t.action && (
-                  <button type="button" className="btn btn-ghost btn-sm" onClick={t.action}>
-                    {t.actionLabel}
+    <div className="@container grid gap-7">
+      <StageTrack inquiry={i} by={by} />
+
+      <div className="flex flex-col gap-6 @3xl:grid @3xl:grid-cols-[minmax(0,1fr)_17rem] @3xl:items-start @3xl:gap-8">
+        {/* Main column: on narrow screens its parts interleave with the side column (see order-*) */}
+        <div className="contents @3xl:flex @3xl:flex-col @3xl:gap-7">
+          <section aria-labelledby="next-h" className="order-1">
+            <h2 id="next-h" className="text-xs font-medium uppercase tracking-wider text-muted-2">Next up</h2>
+            {todo.length ? (
+              <ul className="mt-3 divide-y divide-line overflow-hidden rounded-xl border border-line">
+                {todo.map((t) => (
+                  <li key={t.key} className="flex items-center gap-3 bg-white/[0.015] px-4 py-3">
+                    <span className={`grid h-8 w-8 flex-none place-items-center rounded-full ${t.tone}`}>
+                      <Icon name={t.icon} />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm text-white/90">{t.title}</span>
+                      {t.detail && <span className="block truncate text-xs text-muted">{t.detail}</span>}
+                    </span>
+                    {t.action}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-3 rounded-xl border border-dashed border-line px-4 py-3 text-sm text-muted">
+                {closed
+                  ? `This request is closed (${statusOf(i.status).label}).`
+                  : i.followUpAt
+                    ? `Nothing waiting on you. Next follow-up ${relDay(i.followUpAt.toDate())}.`
+                    : 'Nothing waiting on you. Set a follow-up so this does not go quiet.'}
+              </p>
+            )}
+          </section>
+
+          <section aria-labelledby="asked-h" className="order-4">
+            <div className="flex items-baseline justify-between gap-3">
+              <h2 id="asked-h" className="text-xs font-medium uppercase tracking-wider text-muted-2">What {first} asked for</h2>
+              <span className="text-xs text-muted-2">
+                {i.intent === 'call' ? 'Call request' : 'Idea'} · {i.createdAt ? dayLabel.format(i.createdAt.toDate()) : 'today'}
+              </span>
+            </div>
+            <div className="mt-3 rounded-xl border border-line bg-white/[0.02] p-4">
+              {i.message ? (
+                <p className={`whitespace-pre-wrap text-[0.95rem] leading-relaxed text-white/90 ${long ? 'line-clamp-5' : ''}`}>{i.message}</p>
+              ) : (
+                <p className="text-sm text-muted">{i.intent === 'call' ? `${first} booked a call without a message.` : 'They did not add a message.'}</p>
+              )}
+              {long && (
+                <button type="button" className="link mt-2 text-sm" onClick={() => onTab('request')}>
+                  Read all of it
+                </button>
+              )}
+              {chips.length > 0 && (
+                <div className="mt-3 flex flex-wrap gap-1.5">
+                  {chips.map((c) => (
+                    <span key={c} className="rounded-full bg-white/[0.06] px-2.5 py-0.5 text-xs text-muted">
+                      {c}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          </section>
+
+          <section aria-labelledby="activity-h" className="order-6">
+            <div className="flex items-baseline justify-between gap-3">
+              <h2 id="activity-h" className="text-xs font-medium uppercase tracking-wider text-muted-2">Notes and activity</h2>
+              {entries.length > 4 && (
+                <button type="button" className="text-xs text-accent hover:text-accent-hover" onClick={() => onTab('history')}>
+                  See all {entries.length}
+                </button>
+              )}
+            </div>
+            <div className="mt-3">
+              <NoteBox inquiry={i} by={by} compact />
+            </div>
+            {entries.length > 0 && (
+              <ol className="mt-3 grid gap-1">
+                {entries.slice(0, 4).map((e) => (
+                  <HistoryRow key={`${e.inquiryId}-${e.id}`} entry={e} request={requestLabel ? requestLabel(e.inquiryId) : null} showDay />
+                ))}
+              </ol>
+            )}
+          </section>
+        </div>
+
+        {/* Side column */}
+        <div className="contents @3xl:flex @3xl:flex-col @3xl:gap-4">
+          <div className="order-2">
+            {i.booking ? (
+              <BookingCard inquiry={i} />
+            ) : (
+              <Card title="Discovery call">
+                <p className="text-sm text-muted">No call booked yet.</p>
+                {!closed && (
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm mt-3"
+                    onClick={() => onEmail({ subject: "Let's find a time to talk", body: `Hi ${first},\n\n`, includeBooking: true })}
+                  >
+                    Send a booking link
                   </button>
                 )}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+              </Card>
+            )}
+          </div>
 
-      <section aria-label="Stage and follow-up" className="grid gap-4 rounded-xl border border-line p-4 sm:grid-cols-[6.5rem_1fr] sm:items-start">
-        <span className="pt-2 text-sm text-muted">Stage</span>
-        <StatusSelect inquiry={i} by={by} />
-        <span className="pt-2 text-sm text-muted">Follow up</span>
-        <FollowUp inquiry={i} by={by} />
-      </section>
+          <div className="order-3">
+            <Card
+              title="Follow up"
+              tone={state === 'overdue' ? 'border-red-400/30' : state === 'today' ? 'border-amber-400/30' : ''}
+            >
+              <FollowUp inquiry={i} by={by} />
+            </Card>
+          </div>
 
-      {i.booking ? (
-        <BookingCard inquiry={i} />
-      ) : (
-        <p className="rounded-xl border border-dashed border-line px-4 py-3 text-sm text-muted">
-          No call booked yet.{' '}
-          <button type="button" className="link" onClick={() => onTab('emails')}>
-            Email them a "Book a call" button
-          </button>
-          .
-        </p>
-      )}
+          <div className="order-5">
+            <Card
+              title="Discovery"
+              action={
+                <button type="button" className="text-xs text-accent hover:text-accent-hover" onClick={() => onTab('discovery')}>
+                  Open
+                </button>
+              }
+            >
+              {d?.status === 'drafting' ? (
+                <p className="text-sm text-muted">Claude is drafting questions…</p>
+              ) : qs.length ? (
+                <div className="grid gap-3">
+                  <MiniMeter label="Before the call" list={before} />
+                  <MiniMeter label="On the call" list={onCall} />
+                  <p className="text-xs text-muted-2">
+                    {qn?.submittedAt
+                      ? `${first} answered through the questions link ${relDay(qn.submittedAt.toDate())}.`
+                      : qn?.sentAt
+                        ? `Questions link sent ${relDay(qn.sentAt.toDate())}. No answers yet.`
+                        : 'Questions link not sent yet.'}
+                  </p>
+                </div>
+              ) : (
+                <p className="text-sm text-muted">{d?.status === 'failed' ? 'The draft failed. Open to try again.' : 'No questions yet.'}</p>
+              )}
+            </Card>
+          </div>
 
-      <section aria-labelledby="facts-h">
-        <h2 id="facts-h" className="text-sm font-medium text-white">Details</h2>
-        <div className="mt-3">
-          <Facts rows={facts} />
+          <div className="order-7">
+            <Card title={`About ${first}`}>
+              <dl className="grid gap-2.5 text-sm">
+                {(
+                  [
+                    ['First got in touch', p.firstContact ? dayLabel.format(p.firstContact) : ''],
+                    ['Last contact', agoDate(p.lastContact)],
+                    ['Requests', p.inquiries.length > 1 ? `${p.inquiries.length} (${p.openInquiries} open)` : ''],
+                    ['Client', p.isClient ? 'Yes, a request was won' : ''],
+                  ] as [string, string][]
+                )
+                  .filter(([, v]) => v)
+                  .map(([k, v]) => (
+                    <div key={k} className="flex justify-between gap-3">
+                      <dt className="text-muted-2">{k}</dt>
+                      <dd className="text-right text-white/85">{v}</dd>
+                    </div>
+                  ))}
+              </dl>
+            </Card>
+          </div>
         </div>
-      </section>
+      </div>
+    </div>
+  );
+}
+
+function MiniMeter({ label, list }: { label: string; list: { answered: boolean }[] }) {
+  const done = list.filter((q) => q.answered).length;
+  return (
+    <div>
+      <div className="flex justify-between gap-3 text-sm">
+        <span className="text-white/85">{label}</span>
+        <span className={`num text-xs ${list.length && done === list.length ? 'text-emerald-300' : 'text-muted'}`}>
+          {done}/{list.length}
+        </span>
+      </div>
+      <span className="mt-1.5 block h-1 overflow-hidden rounded-full bg-white/[0.06]" aria-hidden="true">
+        <span className="block h-full rounded-full bg-emerald-400/80" style={{ width: `${list.length ? (done / list.length) * 100 : 0}%` }} />
+      </span>
     </div>
   );
 }
@@ -627,9 +918,9 @@ function History({ entries, label }: { entries: Entry[]; label: ((inquiryId: str
   );
 }
 
-function HistoryRow({ entry: e, request }: { entry: Entry; request: string | null }) {
+function HistoryRow({ entry: e, request, showDay = false }: { entry: Entry; request: string | null; showDay?: boolean }) {
   const style = ENTRY_STYLE[e.type] ?? ENTRY_STYLE.status;
-  const when = e.at ? timeLabel.format(e.at.toDate()) : 'now';
+  const when = e.at ? (showDay ? agoDate(e.at.toDate()) : timeLabel.format(e.at.toDate())) : 'now';
   const who = e.by === 'website' ? 'Website' : e.by === 'client' ? 'Client, through the questions link' : e.by === 'Cal.com' || e.by === 'Claude' ? e.by : e.by.split('@')[0];
   const title =
     e.type === 'email' ? `Email sent: ${e.subject ?? ''}` : e.type === 'booking' && e.startTime ? `${e.text} for ${dateTime.format(e.startTime.toDate())}` : e.text;

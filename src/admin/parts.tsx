@@ -5,20 +5,16 @@ import { firebase } from '../lib/firebase';
 import { useCaseLabels } from '../data/useCases';
 import {
   INTERESTS,
-  STATUSES,
   addDays,
   dateTime,
   dayLabel,
   errorMessage,
   fmt,
   followUpState,
-  setStatus,
   startOfDay,
-  statusOf,
   type Activity,
   type AdminProfile,
   type Inquiry,
-  type StatusId,
 } from './shared';
 
 /** Cal.com's own pages for a booking. Whatever is changed there comes back through the webhook. */
@@ -45,29 +41,6 @@ export function sourceRows(i: Inquiry, projectNames: Record<string, string>): [s
     ['Use case', i.source?.useCase ? (useCaseLabels[i.source.useCase] ?? i.source.useCase) : ''],
     ['Interested in', i.source?.interest ? (INTERESTS[i.source.interest] ?? i.source.interest) : ''],
   ].filter(([, v]) => v) as [string, string][];
-}
-
-/** The pipeline stage of one inquiry, changed and logged in one write. */
-export function StatusSelect({ inquiry: i, by }: { inquiry: Inquiry; by: string }) {
-  const [problem, setProblem] = useState(false);
-  return (
-    <div>
-      <select
-        aria-label="Stage"
-        className="input h-9 w-auto py-0"
-        value={i.status}
-        onChange={(e) => {
-          setProblem(false);
-          setStatus(i.id, e.target.value as StatusId, by).catch(() => setProblem(true));
-        }}
-      >
-        {STATUSES.map((s) => (
-          <option key={s.id} value={s.id}>{s.label}</option>
-        ))}
-      </select>
-      {problem && <p className="mt-1 text-xs text-red-300" role="alert">Could not change the stage.</p>}
-    </div>
-  );
 }
 
 /** The discovery call: time, join, reschedule and cancel (through Cal.com). */
@@ -108,7 +81,7 @@ export function BookingCard({ inquiry: i }: { inquiry: Inquiry }) {
 }
 
 /** Add a private note to an inquiry. */
-export function NoteBox({ inquiry: i, by }: { inquiry: Inquiry; by: string }) {
+export function NoteBox({ inquiry: i, by, compact = false }: { inquiry: Inquiry; by: string; compact?: boolean }) {
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState(false);
@@ -131,22 +104,24 @@ export function NoteBox({ inquiry: i, by }: { inquiry: Inquiry; by: string }) {
       <label htmlFor={`note-${i.id}`} className="sr-only">Add a private note</label>
       <textarea
         id={`note-${i.id}`}
-        className="input min-h-[5rem]"
-        rows={3}
+        className={`input ${compact && !note ? 'min-h-[2.75rem]' : 'min-h-[5rem]'}`}
+        rows={compact && !note ? 1 : 3}
         maxLength={5000}
-        placeholder="Add a private note (only admins see this). Cmd+Enter to save."
+        placeholder={compact ? 'Add a private note…' : 'Add a private note (only admins see this). Cmd+Enter to save.'}
         value={note}
         onChange={(e) => setNote(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) add();
         }}
       />
-      <div className="mt-2 flex items-center gap-3">
-        <button type="button" className="btn btn-ghost btn-sm" onClick={add} disabled={busy || !note.trim()}>
-          Add note
-        </button>
-        {problem && <span className="text-sm text-red-300" role="alert">Could not save the note.</span>}
-      </div>
+      {(!compact || note || problem) && (
+        <div className="mt-2 flex items-center gap-3">
+          <button type="button" className="btn btn-ghost btn-sm" onClick={add} disabled={busy || !note.trim()}>
+            Add note
+          </button>
+          {problem && <span className="text-sm text-red-300" role="alert">Could not save the note.</span>}
+        </div>
+      )}
     </div>
   );
 }
@@ -530,6 +505,8 @@ export interface EmailPreset {
   subject: string;
   body: string;
   includeQuestionnaire?: boolean;
+  /** Tick the "Book a call" button (when it is offered). */
+  includeBooking?: boolean;
 }
 
 export function Composer({
@@ -559,7 +536,7 @@ export function Composer({
   // ticked by default for call requests that have not booked yet.
   const hasUpcomingCall = i.booking?.status === 'booked' && !!i.booking.startTime && i.booking.startTime.toMillis() > Date.now();
   const canOfferBooking = Boolean(import.meta.env.PUBLIC_CAL_LINK) && !hasUpcomingCall;
-  const [includeBooking, setIncludeBooking] = useState(canOfferBooking && i.intent === 'call' && !preset?.includeQuestionnaire);
+  const [includeBooking, setIncludeBooking] = useState(canOfferBooking && (preset?.includeBooking ?? (i.intent === 'call' && !preset?.includeQuestionnaire)));
   // "Answer the questions" button: offered while there are pre-call questions the team has not answered.
   const openBefore = (i.discovery?.questions ?? []).filter((q) => q.timing === 'before' && !(q.answered && q.answeredBy !== 'client')).length;
   const canOfferQuestions = openBefore > 0;
