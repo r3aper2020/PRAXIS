@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { GoogleAuthProvider, onAuthStateChanged, signInWithCredential, signInWithPopup, signOut, type User } from 'firebase/auth';
 import { collection, doc, getDoc, limit, onSnapshot, orderBy, query, updateDoc } from 'firebase/firestore';
 import { firebase, firebaseConfigured } from '../lib/firebase';
@@ -176,47 +176,25 @@ function Workspace({
 
   return (
     <div className="flex h-dvh flex-col">
-      <header className="flex flex-wrap items-center gap-x-6 gap-y-2 border-b border-line px-4 py-2.5 sm:px-6">
-        <a href="/" className="flex items-center gap-3" aria-label="Praxis RPT website">
-          <img
-            src="/brand/logo-342.webp"
-            srcSet="/brand/logo-342.webp 342w, /brand/logo.webp 546w"
-            sizes="128px"
-            alt="Praxis RPT"
-            width={546}
-            height={128}
-            className="block h-7 w-auto select-none"
-          />
-          <span className="hidden border-l border-line-strong pl-3 text-xs uppercase tracking-[0.14em] text-muted sm:inline">Admin</span>
-        </a>
-        <nav className="flex gap-1" aria-label="Views">
-          {VIEWS.map((v) => (
-            <button
-              key={v.id}
-              type="button"
-              aria-current={view === v.id ? 'page' : undefined}
-              onClick={() => setView(v.id)}
-              className={`relative rounded-lg px-3 py-1.5 text-sm transition-colors ${view === v.id ? 'bg-white/10 text-white' : 'text-muted hover:text-white'}`}
-            >
-              {v.label}
-              {v.id === 'clients' && attention > 0 && (
-                <span className="num ml-1.5 rounded-full bg-amber-400/90 px-1.5 text-[0.65rem] font-semibold text-ink" aria-label={`${attention} need attention`}>
-                  {attention}
-                </span>
-              )}
-            </button>
-          ))}
-        </nav>
-        <div className="ml-auto flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
-          <label className="flex cursor-pointer items-center gap-2 text-muted">
-            <input type="checkbox" className="h-4 w-4 accent-[#3b7bff]" checked={profile.notify} onChange={toggleNotify} />
-            Also email me new inquiries
-          </label>
-          <span className="hidden text-muted-2 lg:inline">{user.email}</span>
-          <button type="button" className="link-quiet" onClick={() => signOut(firebase().auth)}>
-            Sign out
-          </button>
+      <header className="relative z-30 border-b border-line bg-ink/90 backdrop-blur">
+        <div className="flex h-14 items-center gap-4 px-4 sm:gap-6 sm:px-6">
+          <a href="/" className="flex-none" aria-label="Praxis RPT website">
+            <img
+              src="/brand/logo-342.webp"
+              srcSet="/brand/logo-342.webp 342w, /brand/logo.webp 546w"
+              sizes="128px"
+              alt="Praxis RPT"
+              width={546}
+              height={128}
+              className="block h-7 w-auto select-none"
+            />
+          </a>
+          <ViewTabs className="hidden sm:flex" view={view} setView={setView} attention={attention} />
+          <div className="ml-auto">
+            <AccountMenu user={user} profile={profile} onToggleNotify={toggleNotify} />
+          </div>
         </div>
+        <ViewTabs className="flex px-4 pb-2.5 sm:hidden" view={view} setView={setView} attention={attention} />
       </header>
       {loadError && <p className="p-6 text-red-300" role="alert">Could not load inquiries. Check that this account is an admin, then reload.</p>}
       {!loadError && view === 'clients' && (
@@ -238,6 +216,97 @@ function Workspace({
       )}
       {!loadError && view === 'pipeline' && <Pipeline items={items} by={user.email ?? ''} onOpen={open} />}
       {!loadError && view === 'calendar' && <Calendar items={items} onOpen={open} />}
+    </div>
+  );
+}
+
+/** Clients, Pipeline and Calendar as one segmented switcher. */
+function ViewTabs({ view, setView, attention, className = '' }: { view: View; setView: (v: View) => void; attention: number; className?: string }) {
+  return (
+    <nav className={`items-center gap-0.5 rounded-lg border border-line bg-white/[0.03] p-0.5 ${className}`} aria-label="Views">
+      {VIEWS.map((v) => (
+        <button
+          key={v.id}
+          type="button"
+          aria-current={view === v.id ? 'page' : undefined}
+          onClick={() => setView(v.id)}
+          className={`flex flex-1 items-center justify-center gap-1.5 rounded-md px-3.5 py-1.5 text-sm transition-colors sm:flex-none ${view === v.id ? 'bg-white/[0.1] text-white shadow-sm' : 'text-muted hover:text-white'}`}
+        >
+          {v.label}
+          {v.id === 'clients' && attention > 0 && (
+            <span className="num grid h-[1.1rem] min-w-[1.1rem] place-items-center rounded-full bg-amber-400 px-1 text-[0.65rem] font-semibold text-ink" aria-label={`${attention} need attention`}>
+              {attention}
+            </span>
+          )}
+        </button>
+      ))}
+    </nav>
+  );
+}
+
+/** The signed-in admin: who they are, their email-alert setting, the website, sign out. */
+function AccountMenu({ user, profile, onToggleNotify }: { user: User; profile: AdminProfile; onToggleNotify: () => void }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent | KeyboardEvent) => {
+      if (e instanceof KeyboardEvent ? e.key === 'Escape' : !ref.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener('mousedown', close);
+    document.addEventListener('keydown', close);
+    return () => {
+      document.removeEventListener('mousedown', close);
+      document.removeEventListener('keydown', close);
+    };
+  }, [open]);
+
+  const name = profile.displayName || user.displayName || user.email || '';
+  const initials = name
+    .split(/[\s@.]+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase())
+    .join('');
+
+  return (
+    <div ref={ref} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label="Account"
+        className="grid h-9 w-9 place-items-center overflow-hidden rounded-full border border-line-strong bg-white/[0.06] text-xs font-medium text-white/90 transition hover:border-white/40"
+      >
+        {user.photoURL ? <img src={user.photoURL} alt="" className="h-full w-full object-cover" referrerPolicy="no-referrer" /> : initials || '?'}
+      </button>
+      {open && (
+        <div role="menu" className="absolute right-0 top-11 z-50 w-[19rem] overflow-hidden rounded-xl border border-line-strong bg-ink-2 shadow-2xl">
+          <div className="border-b border-line px-4 py-3">
+            <p className="truncate text-sm text-white">{name}</p>
+            <p className="truncate text-xs text-muted">{user.email}</p>
+          </div>
+          <label className="flex cursor-pointer items-start gap-3 border-b border-line px-4 py-3 hover:bg-white/[0.03]" role="menuitemcheckbox" aria-checked={profile.notify}>
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm text-white/90">Email me new inquiries</span>
+              <span className="mt-0.5 block text-xs leading-snug text-muted-2">
+                Alerts already go to contact@praxis-rpt.com. Turn this on to also get them at {user.email}.
+              </span>
+            </span>
+            <input type="checkbox" className="peer sr-only" checked={profile.notify} onChange={onToggleNotify} />
+            <span aria-hidden="true" className={`mt-0.5 flex h-5 w-9 flex-none items-center rounded-full p-0.5 transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-accent ${profile.notify ? 'bg-accent-strong' : 'bg-white/15'}`}>
+              <span className={`h-4 w-4 rounded-full bg-white transition-transform ${profile.notify ? 'translate-x-4' : ''}`} />
+            </span>
+          </label>
+          <a href="/" role="menuitem" className="block px-4 py-2.5 text-sm text-white/85 hover:bg-white/[0.04]">
+            View website
+          </a>
+          <button type="button" role="menuitem" onClick={() => signOut(firebase().auth)} className="block w-full px-4 py-2.5 text-left text-sm text-white/85 hover:bg-white/[0.04]">
+            Sign out
+          </button>
+        </div>
+      )}
     </div>
   );
 }
