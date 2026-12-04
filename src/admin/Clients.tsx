@@ -3,7 +3,7 @@ import type { User } from 'firebase/auth';
 import { collection, doc, onSnapshot, orderBy, query } from 'firebase/firestore';
 import { firebase } from '../lib/firebase';
 import Discovery from './Discovery';
-import { BookingCard, Composer, DeleteInquiry, FollowUp, NoteBox, Pill, StatusSelect, sourceRows } from './parts';
+import { BookingCard, Composer, DeleteInquiry, DeletePerson, FollowUp, NoteBox, Pill, StatusSelect, sourceRows } from './parts';
 import {
   agoDate,
   dateTime,
@@ -361,7 +361,14 @@ function ClientPage({
       )}
 
       <div className="mt-6">
-        {tab === 'overview' && <Overview person={p} inquiry={current} by={by} projectNames={projectNames} onTab={setTab} />}
+        {tab === 'overview' && (
+          <>
+            <Overview person={p} inquiry={current} by={by} projectNames={projectNames} onTab={setTab} />
+            <div className="mt-10 border-t border-line pt-6">
+              <DeletePerson name={p.name} inquiries={p.inquiries} onDeleted={onBack} />
+            </div>
+          </>
+        )}
 
         {tab === 'request' && (
           <div className="grid gap-6">

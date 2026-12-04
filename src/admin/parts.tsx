@@ -206,7 +206,7 @@ export function DeleteInquiry({ inquiry: i, onDeleted }: { inquiry: Inquiry; onD
   );
 }
 
-/** The delete confirmation: who is deleted, what is removed, and what happens to their call. */
+/** The delete confirmation for one request: what is removed, and what happens to their call. */
 function ConfirmDelete({
   inquiry: i,
   upcomingCall,
@@ -222,6 +222,49 @@ function ConfirmDelete({
   onCancel: () => void;
   onConfirm: () => void;
 }) {
+  const first = i.name.split(/\s+/)[0];
+  const cancelsCall = !!upcomingCall && !keepCall;
+  return (
+    <DangerDialog
+      title={`Delete ${i.name}'s ${i.intent === 'call' ? 'call request' : 'idea'}?`}
+      items={[
+        'The request and their message',
+        'Its notes, emails logged, discovery questions and history',
+        ...(cancelsCall ? [`Their discovery call on ${dateTime.format(upcomingCall!)}`] : []),
+      ]}
+      note={
+        cancelsCall
+          ? { tone: 'warn', text: `The call is canceled in Cal.com, and Cal.com emails ${first} the cancellation.` }
+          : upcomingCall && keepCall
+            ? { tone: 'info', text: `Their call on ${dateTime.format(upcomingCall)} stays booked in Cal.com.` }
+            : null
+      }
+      confirmLabel={cancelsCall ? 'Delete and cancel call' : 'Delete permanently'}
+      busy={busy}
+      onCancel={onCancel}
+      onConfirm={onConfirm}
+    />
+  );
+}
+
+/** A modal confirmation for a permanent action, in the admin's design. */
+export function DangerDialog({
+  title,
+  items,
+  note,
+  confirmLabel,
+  busy,
+  onCancel,
+  onConfirm,
+}: {
+  title: string;
+  items: string[];
+  note: { tone: 'warn' | 'info'; text: string } | null;
+  confirmLabel: string;
+  busy: boolean;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
   const ref = useRef<HTMLDialogElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -233,23 +276,15 @@ function ConfirmDelete({
     return () => d.close();
   }, []);
 
-  const first = i.name.split(/\s+/)[0];
-  const cancelsCall = upcomingCall && !keepCall;
-  const items = [
-    'The inquiry and their message',
-    'All notes, emails logged and history on it',
-    ...(cancelsCall ? [`Their discovery call on ${dateTime.format(upcomingCall!)}`] : []),
-  ];
-
   return (
     <dialog
       ref={ref}
-      aria-labelledby="confirm-delete-title"
+      aria-labelledby="danger-title"
       onCancel={(e) => {
         e.preventDefault();
-        onCancel();
+        if (!busy) onCancel();
       }}
-      onClick={(e) => e.target === ref.current && onCancel()}
+      onClick={(e) => e.target === ref.current && !busy && onCancel()}
       className="m-auto w-[min(28rem,calc(100vw-2rem))] rounded-2xl border border-line-strong bg-ink-2 p-0 text-white shadow-2xl backdrop:bg-black/70 backdrop:backdrop-blur-sm"
     >
       <div className="p-6">
@@ -260,9 +295,7 @@ function ConfirmDelete({
             </svg>
           </span>
           <div className="min-w-0">
-            <h2 id="confirm-delete-title" className="text-lg leading-snug">
-              Delete {i.name}'s inquiry?
-            </h2>
+            <h2 id="danger-title" className="text-lg leading-snug">{title}</h2>
             <p className="mt-1 text-sm text-muted">This is permanent and cannot be undone.</p>
           </div>
         </div>
@@ -279,14 +312,11 @@ function ConfirmDelete({
           </ul>
         </div>
 
-        {cancelsCall && (
-          <p className="mt-4 rounded-lg border border-amber-400/25 bg-amber-400/[0.07] px-3 py-2.5 text-sm text-amber-100/90">
-            The call is canceled in Cal.com, and Cal.com emails {first} the cancellation.
-          </p>
-        )}
-        {upcomingCall && keepCall && (
-          <p className="mt-4 rounded-lg border border-line px-3 py-2.5 text-sm text-muted">
-            Their call on {dateTime.format(upcomingCall)} stays booked in Cal.com.
+        {note && (
+          <p
+            className={`mt-4 rounded-lg border px-3 py-2.5 text-sm ${note.tone === 'warn' ? 'border-amber-400/25 bg-amber-400/[0.07] text-amber-100/90' : 'border-line text-muted'}`}
+          >
+            {note.text}
           </p>
         )}
       </div>
@@ -302,10 +332,73 @@ function ConfirmDelete({
           disabled={busy}
           aria-busy={busy}
         >
-          {busy ? 'Deleting…' : cancelsCall ? 'Delete and cancel call' : 'Delete permanently'}
+          {busy ? 'Deleting…' : confirmLabel}
         </button>
       </div>
     </dialog>
+  );
+}
+
+/**
+ * Deletes a person: every one of their requests, through the server (which
+ * cancels any upcoming Cal.com call first). Stops at the first failure, so
+ * nothing is left half-explained.
+ */
+export function DeletePerson({ name, inquiries, onDeleted }: { name: string; inquiries: Inquiry[]; onDeleted: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const first = name.split(/\s+/)[0];
+  const calls = inquiries.filter((i) => i.booking?.status === 'booked' && i.booking.startTime && i.booking.startTime.toMillis() > Date.now());
+
+  const remove = async () => {
+    setBusy(true);
+    setProblem(null);
+    let done = 0;
+    try {
+      for (const i of inquiries) {
+        await httpsCallable(firebase().functions, 'deleteInquiry')({ inquiryId: i.id });
+        done++;
+      }
+      onDeleted();
+    } catch (e) {
+      setProblem(`${errorMessage(e, 'Could not delete.')}${done ? ` ${done} of ${inquiries.length} requests were already deleted.` : ''}`);
+      setOpen(false);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div>
+      <button type="button" className="text-sm text-red-300/80 hover:text-red-200" onClick={() => setOpen(true)} disabled={busy}>
+        Delete {name} permanently
+      </button>
+      <p className="mt-1 text-xs text-muted-2">
+        Removes them and everything about them, for example when they ask you to delete their data.
+        {calls.length > 0 && ` Their upcoming call${calls.length === 1 ? ' is' : 's are'} canceled in Cal.com.`}
+      </p>
+      {problem && (
+        <p className="mt-3 rounded-lg border border-red-400/30 bg-red-400/10 p-3 text-sm text-red-200" role="alert">
+          {problem}
+        </p>
+      )}
+      {open && (
+        <DangerDialog
+          title={`Delete ${name}?`}
+          items={[
+            `${inquiries.length === 1 ? 'Their request' : `All ${inquiries.length} of their requests`} and messages`,
+            'All notes, emails logged, discovery questions and history',
+            ...calls.map((i) => `Their discovery call on ${dateTime.format(i.booking!.startTime!.toDate())}`),
+          ]}
+          note={calls.length ? { tone: 'warn', text: `${calls.length === 1 ? 'The call is' : 'The calls are'} canceled in Cal.com, and Cal.com emails ${first} the cancellation.` } : null}
+          confirmLabel={calls.length ? 'Delete and cancel calls' : `Delete ${first}`}
+          busy={busy}
+          onCancel={() => setOpen(false)}
+          onConfirm={remove}
+        />
+      )}
+    </div>
   );
 }
 
