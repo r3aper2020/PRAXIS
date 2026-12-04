@@ -8,6 +8,7 @@ import ClosingCTA from '../components/ClosingCTA.astro';
 import { sprintPlan as sprint, partnershipPlans, prototypeKinds } from '../data/plans';
 import { featuredProject } from '../data/showcase';
 import { contact } from '../data/site';
+import { serviceLd } from '../lib/structured-data';
 
 /**
  * Services explains outcomes and the two ways to engage; Pricing carries the
@@ -16,7 +17,7 @@ import { contact } from '../data/site';
  */
 ---
 
-<Base title="Services" description="A Prototype Sprint to experience one idea before investing in it, or an innovation partnership for an ongoing capability to explore ideas. Every engagement produces working software and an informed decision.">
+<Base title="Rapid Prototyping Services" description="A Prototype Sprint to try one software idea before investing in it, or an innovation partnership to keep exploring. Working software, then an informed decision." jsonLd={serviceLd('/services')}>
   <PageHero
     label="Services"
     title="One Sprint to explore an idea. A partnership to keep exploring."

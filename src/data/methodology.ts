@@ -119,7 +119,7 @@ export const topics = [
 export const comparison = {
   columns: ['DIY AI development', 'Praxis RPT', 'Traditional development'],
   rows: [
-    { label: 'Engineering experience', cells: ['Depends on the operator', 'Senior engineers lead every build', 'Varies by team and vendor'] },
+    { label: 'Engineering experience', cells: ['Depends on the operator', 'Experienced engineers lead every build', 'Varies by team and vendor'] },
     { label: 'Development acceleration', cells: ['Public AI tools', 'Proprietary AI-assisted tooling', 'Mostly manual'] },
     { label: 'Architecture oversight', cells: ['Usually none', 'Human-defined and enforced', 'Human-defined'] },
     { label: 'Delivery approach', cells: ['Ad hoc', 'Fixed scope, days', 'Project plan, months'] },

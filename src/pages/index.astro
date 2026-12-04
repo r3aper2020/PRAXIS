@@ -3,6 +3,7 @@ import Base from '../layouts/Base.astro';
 import HomeScene from '../components/HomeScene.astro';
 import MobileWash from '../components/MobileWash.astro';
 import { contact, site } from '../data/site';
+import { orgId } from '../lib/structured-data';
 
 /**
  * Home: four stops, each paired with a form of the particle scene fixed
@@ -38,7 +39,7 @@ const outcomes = [
   'Keep a steady pipeline of ideas being tested',
 ];
 
-const ld = { '@context': 'https://schema.org', '@type': 'WebSite', name: site.name, url: site.url, description: site.description };
+const ld = { '@context': 'https://schema.org', '@type': 'WebSite', name: site.name, url: site.url, description: site.description, publisher: { '@id': orgId } };
 
 const sectionClass = 'relative pt-[var(--stack-gap)] pb-20 lg:flex lg:min-h-[100svh] lg:items-center lg:py-0';
 const labelClass = 'font-mono text-[11px] uppercase tracking-[0.2em] text-muted';
@@ -55,19 +56,19 @@ const leadClass = 'mt-5 text-[0.95rem] leading-relaxed text-muted sm:text-base m
       <MobileWash />
       <div class="wrap relative w-full">
         <div data-copy class="max-w-2xl lg:max-w-[34rem] xl:max-w-2xl">
-          <p class="label mb-6 short:mb-4" data-reveal>Rapid prototyping as a service</p>
-          <h1 class="text-[2.7rem] leading-[1] sm:text-6xl xl:text-[5.25rem] short:text-5xl" data-reveal style="--reveal-delay:80ms">
+          <p class="label mb-6 short:mb-4" data-reveal="load">Rapid prototyping as a service</p>
+          <h1 class="text-[2.7rem] leading-[1] sm:text-6xl xl:text-[5.25rem] short:text-5xl" data-reveal="load" style="--reveal-delay:80ms">
             {site.tagline}
           </h1>
-          <p class="mt-7 max-w-xl text-base leading-relaxed text-white/85 md:text-lg short:mt-4" data-reveal style="--reveal-delay:160ms">
+          <p class="mt-7 max-w-xl text-base leading-relaxed text-white/85 md:text-lg short:mt-4" data-reveal="load" style="--reveal-delay:160ms">
             Experience your software idea before committing months of development and a significant budget. Our engineers turn concepts into working,
             interactive prototypes.
           </p>
-          <div class="mt-8 flex flex-col gap-3 sm:flex-row short:mt-5" data-reveal style="--reveal-delay:240ms">
+          <div class="mt-8 flex flex-col gap-3 sm:flex-row short:mt-5" data-reveal="load" style="--reveal-delay:240ms">
             <a href={contact.idea.href} class="btn btn-primary w-full sm:w-auto">{contact.idea.label}</a>
             <a href={contact.work.href} class="btn btn-ghost w-full sm:w-auto">{contact.work.label}</a>
           </div>
-          <div class="mt-10 border-t border-white/10 pt-6 short:mt-6 short:pt-4" data-reveal style="--reveal-delay:320ms">
+          <div class="mt-10 border-t border-white/10 pt-6 short:mt-6 short:pt-4" data-reveal="load" style="--reveal-delay:320ms">
             <dl class="grid grid-cols-2 gap-x-8 gap-y-5 sm:grid-cols-4 lg:grid-cols-2 xl:grid-cols-4">
               {
                 site.facts.map((f) => (

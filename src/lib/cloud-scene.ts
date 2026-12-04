@@ -7,7 +7,7 @@
  *   0  Idea    a swirling cloud that gathers into the Praxis "P" mark on load
  *              (and breaks apart again as you scroll)
  *   1  Explore a slowly turning constellation of ideas: glowing nodes joined
- *              by fine lines, with sparks travelling between them
+ *              by fine lines, with sparks traveling between them
  *   2  Build   the points stream into a prototype screen, then resolve into
  *              the real, crisp screenshot as the particles dissolve
  *   3  Decide  a pipeline: real prototypes ride a stream along a curve as
@@ -36,7 +36,7 @@ const CARD_W = 1.35;
 const CARD_H = 0.76;
 /** Where along the curve a card is a sharp screenshot (it is particles before and after). */
 const CARD_SHARP: [number, number, number, number] = [0.34, 0.42, 0.62, 0.7];
-/** The pipeline's centre line; must match pipePath() in the shader. */
+/** The pipeline's center line; must match pipePath() in the shader. */
 function pipePath(s: number, out = new THREE.Vector3()) {
   return out.set((s - 0.5) * 3.2, 0.4 * Math.sin(s * 4.712 + 0.6) + 0.12, -1.2 * Math.cos(s * Math.PI));
 }
@@ -82,7 +82,7 @@ export function regionFor(section: HTMLElement, vw: number, vh: number, header =
   const s = section.getBoundingClientRect();
   const r = copy.getBoundingClientRect();
   // Shift from the section's current position to where it sits at its stop
-  // (centred in the viewport unless the stop's scroll position is given).
+  // (centered in the viewport unless the stop's scroll position is given).
   const shift = stopY === undefined ? (vh - s.height) / 2 - s.top : window.scrollY - stopY;
   // Side-by-side from 1024px (matches the page's lg breakpoint); stacked below.
   if (copy.dataset.place !== 'above' && vw >= 1024 && r.width < vw * 0.75) {
@@ -99,7 +99,7 @@ export function regionFor(section: HTMLElement, vw: number, vh: number, header =
 /**
  * Fits a screenshot of aspect `a` onto the screen (aspect uScreenAspect)
  * without stretching: a taller image is cropped from the top (keeping its
- * header), a wider one from the sides (keeping its centre).
+ * header), a wider one from the sides (keeping its center).
  */
 const cover = /* glsl */ `
   uniform float uScreenAspect;
@@ -212,7 +212,7 @@ const vertex = /* glsl */ `
   ${noise}
   ${water}
   ${cover}
-  // The pipeline's centre line: a gentle S from back left to front right.
+  // The pipeline's center line: a gentle S from back left to front right.
   vec3 pipePath(float s) {
     return vec3((s - 0.5) * 3.2, 0.4 * sin(s * 4.712 + 0.6) + 0.12, -1.2 * cos(s * 3.14159));
   }
@@ -255,7 +255,7 @@ const vertex = /* glsl */ `
     p += vec3((aRand - 0.5) * 0.6, (fract(aRand * 9.7) - 0.5) * 0.4, 0.4 + aRand * 1.6) * uFade;
 
     // Pipeline: cards gather out of dust as they enter the curve, ride it as a
-    // recognisable prototype, and dissolve as they leave; the next card brings
+    // recognizable prototype, and dissolve as they leave; the next card brings
     // the next prototype. The rest of the points flow along it as a stream.
     float isCard = step(0.5, aPipe.w);
     float lap = aPipe.z / ${PIPE_CARDS.toFixed(1)} + t * ${PIPE_SPEED};
@@ -283,7 +283,7 @@ const vertex = /* glsl */ `
     cloudCol = mix(cloudCol, vec3(0.76, 0.80, 0.85), step(0.96, aRand));
     vec3 netCol = mix(vec3(0.0, 0.56, 0.84), vec3(0.40, 0.83, 1.0), aGlow);
     netCol = mix(netCol, vec3(0.85, 0.97, 1.0), trav);
-    // Logo colours come from the mark itself, with a slow sheen sweeping across.
+    // Logo colors come from the mark itself, with a slow sheen sweeping across.
     float sheen = 0.82 + 0.4 * smoothstep(0.82, 1.0, sin(t * 0.8 - aLogo.x * 1.1));
     vec3 base = mix(cloudCol, aLogoCol * sheen, lg);
     base = mix(base, netCol, uNet);
@@ -700,7 +700,7 @@ export function startCloud({ canvas, root, layer, textures, logoSrc, buildIndex 
   };
   const measure = () => {
     const header = document.querySelector<HTMLElement>('[data-header]')?.offsetHeight ?? HEADER;
-    // Side by side (from 1024px, as in regionFor) each section rests centred in
+    // Side by side (from 1024px, as in regionFor) each section rests centered in
     // the viewport. Stacked, each rests with its top at the top of the screen:
     // the page pads every section's copy down by the same amount, so the form
     // fills the space above the copy however long the copy is. The first stop
@@ -822,7 +822,14 @@ export function startCloud({ canvas, root, layer, textures, logoSrc, buildIndex 
     });
   };
   loadMap(Math.min(buildIndex, textures.length - 1));
-  const loadRest = () => textures.forEach((_, i) => i !== buildIndex && loadMap(i));
+  // The rest are only needed from stop 2 onwards, so they are fetched once the
+  // visitor starts scrolling rather than competing with the first screen.
+  let restRequested = false;
+  const loadRest = () => {
+    if (restRequested) return;
+    restRequested = true;
+    textures.forEach((_, i) => i !== buildIndex && loadMap(i));
+  };
 
   const points = (() => {
     const geo = buildCloudGeometry(narrow ? 120 : 180, screenAspect);
@@ -978,6 +985,7 @@ export function startCloud({ canvas, root, layer, textures, logoSrc, buildIndex 
 
     s += (stage - s) * (1 - Math.exp(-dt * 3.5));
     const st = s;
+    if (st > 0.35) loadRest();
     const ds = Math.abs(st - lastS);
     lastS = st;
     const target = pointer;
@@ -1052,7 +1060,7 @@ export function startCloud({ canvas, root, layer, textures, logoSrc, buildIndex 
       cu.uOpacity.value = sharp;
     }
 
-    // Placement: each form is centred in the free area beside (or above) its
+    // Placement: each form is centered in the free area beside (or above) its
     // section's copy and scaled to fit it, for any viewport size.
     const vw = size.width;
     const vh = size.height;
@@ -1118,16 +1126,23 @@ export function startCloud({ canvas, root, layer, textures, logoSrc, buildIndex 
     camera.lookAt(0, 0, 0);
 
     renderer.render(scene, camera);
-    if (readyCount < 2 && ++readyCount === 2) {
-      onReady?.();
-      loadRest();
-    }
+    if (readyCount < 2 && ++readyCount === 2) onReady?.();
   };
-  raf = requestAnimationFrame(frame);
+  // Compile the shaders before the first frame, in parallel where the driver
+  // supports it (KHR_parallel_shader_compile), so the first render does not
+  // stall the main thread.
+  let destroyed = false;
+  renderer
+    .compileAsync(scene, camera)
+    .catch(() => {})
+    .then(() => {
+      if (!destroyed) raf = requestAnimationFrame(frame);
+    });
 
   return {
     measure,
     destroy() {
+      destroyed = true;
       cancelAnimationFrame(raf);
       ro.disconnect();
       io.disconnect();

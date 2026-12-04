@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { mountCalInline, type CalEmbed } from '../lib/cal-embed';
+import { track, trackOnce } from '../lib/analytics';
 import { intentFromUrl, setIntent, type Intent } from '../lib/contact-intent';
 import { useCaseLabels } from '../data/useCases';
 
@@ -104,6 +105,7 @@ export default function ContactForm({
   }, [result, booked]);
 
   const set = <K extends Field>(k: K, val: Values[K]) => {
+    trackOnce('Inquiry Started', { journey: intent });
     const next = { ...values, [k]: val };
     setValues(next);
     if (submitted) setErrors(validate(next, intent));
@@ -135,6 +137,8 @@ export default function ContactForm({
         .join('\n');
       const subject = intent === 'call' ? `Discovery call request from ${values.name.trim()}` : `An idea from ${values.name.trim()}`;
       window.location.href = `mailto:${email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+      // Only that an email draft was opened: whether it is sent is unknown.
+      track('Email Draft Opened', { journey: intent });
       setResult({ leadId: 'email', firstName, bookingUrl: null, viaEmail: true, intent });
       return;
     }
@@ -166,6 +170,7 @@ export default function ContactForm({
         | { status?: string; message?: string; leadId?: string; firstName?: string; bookingUrl?: string | null; fieldErrors?: Record<string, string[]> }
         | null;
       if (res.ok && data?.status === 'success') {
+        track('Inquiry Submitted', { journey: intent });
         setResult({ leadId: data.leadId ?? '', firstName: data.firstName || firstName, bookingUrl: data.bookingUrl ?? null, viaEmail: false, intent });
         setShowCalendar(intent === 'call');
         return;
@@ -202,7 +207,10 @@ export default function ContactForm({
     renderedAt.current = Date.now();
   };
 
-  const onBooked = useCallback((startTime: string | null) => setBooked({ startTime }), []);
+  const onBooked = useCallback((startTime: string | null) => {
+    track('Discovery Call Booked');
+    setBooked({ startTime });
+  }, []);
 
   /* ------------------------------ After sending ------------------------------ */
 
@@ -479,6 +487,7 @@ function CalendarStep({ bookingUrl, onBooked }: { bookingUrl: string; onBooked: 
     try {
       embed = mountCalInline(ref.current, link, onBooked);
       if (!embed) setFailed(true);
+      else trackOnce('Booking Calendar Shown');
     } catch {
       setFailed(true);
     }

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { COMPANY, CURRENT_USER, LOCATIONS, PRIORITIES, STATUSES, TEAMS, label, type OpsRequest, type Priority, type Status, type Team } from './data';
 import { useDemoStore, type NewRequest } from './store';
+import { trackOnce } from '../../lib/analytics';
 
 /**
  * Operations Request Manager: the Prototype Sprint demonstration. One focused
@@ -118,6 +119,8 @@ export default function RequestManager() {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const firstRender = useRef(true);
 
+  useEffect(() => trackOnce('Demo Opened', { demo: 'request-manager' }), []);
+
   // Keep relative times fresh.
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 60_000);
@@ -225,7 +228,7 @@ function DemoBar({ onReset }: { onReset: () => void }) {
           <button type="button" onClick={onReset} className="rounded-md border border-white/20 px-2.5 py-1.5 text-xs text-white/90 transition-colors hover:bg-white/10">
             Reset demo
           </button>
-          <a href={IDEA_HREF} className="hidden rounded-md bg-[#3b7bff] px-2.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[#5f95ff] sm:inline-block">
+          <a href={IDEA_HREF} className="hidden rounded-md bg-[#2c6bf0] px-2.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[#2563eb] sm:inline-block">
             Have a similar idea?
           </a>
         </div>
@@ -291,7 +294,7 @@ function PageHeading({ children, headingRef, sub, actions }: { children: ReactNo
         <h1 ref={headingRef} tabIndex={-1} className="text-2xl font-semibold tracking-tight text-slate-900 outline-none">
           {children}
         </h1>
-        {sub && <p className="mt-1 text-sm text-slate-500">{sub}</p>}
+        {sub && <p className="mt-1 text-sm text-slate-600">{sub}</p>}
       </div>
       {actions}
     </div>
@@ -346,7 +349,7 @@ function Overview({ requests, now, headingRef }: { requests: OpsRequest[]; now: 
         ))}
       </ul>
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <section className="rounded-lg border border-slate-200 bg-white shadow-sm" aria-labelledby="attention-h">
           <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
             <h2 id="attention-h" className="text-sm font-semibold text-slate-900">Needs attention</h2>
@@ -374,7 +377,7 @@ function Overview({ requests, now, headingRef }: { requests: OpsRequest[]; now: 
           )}
         </section>
 
-        <div className="grid gap-6">
+        <div className="grid grid-cols-1 gap-6">
           <section className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm" aria-labelledby="team-h">
             <h2 id="team-h" className="text-sm font-semibold text-slate-900">Open by team</h2>
             <ul className="mt-3 grid gap-2.5">
@@ -467,7 +470,7 @@ function RequestList({ requests, query, now, headingRef }: { requests: OpsReques
         Requests
       </PageHeading>
 
-      <div className="mb-4 grid gap-3 rounded-lg border border-slate-200 bg-white p-3 shadow-sm sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_repeat(4,minmax(0,1fr))]">
+      <div className="mb-4 grid grid-cols-1 gap-3 rounded-lg border border-slate-200 bg-white p-3 shadow-sm sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_repeat(4,minmax(0,1fr))]">
         <label className="sr-only" htmlFor="rm-search">Search requests</label>
         <input
           id="rm-search"
@@ -602,8 +605,8 @@ function RequestDetail({
         {r.title}
       </PageHeading>
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-        <div className="grid gap-6">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        <div className="grid grid-cols-1 gap-6">
           <section className="rounded-lg border border-slate-200 bg-white p-5 shadow-sm" aria-labelledby="desc-h">
             <h2 id="desc-h" className="text-sm font-semibold text-slate-900">Description</h2>
             <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-slate-700">{r.description}</p>

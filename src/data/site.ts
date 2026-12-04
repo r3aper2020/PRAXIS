@@ -2,7 +2,8 @@ export const site = {
   name: 'Praxis RPT',
   fullName: 'Praxis Rapid Prototyping Technologies',
   legalName: 'Praxis RPT',
-  url: 'https://praxis-rpt.com',
+  /** The configured public address (astro.config.mjs, PUBLIC_SITE_URL); no trailing slash. */
+  url: (import.meta.env.SITE as string).replace(/\/+$/, ''),
   email: 'contact@praxis-rpt.com',
   tagline: 'Try your idea before you build it.',
   secondLine: 'Innovation without the wait.',

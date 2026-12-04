@@ -10,6 +10,7 @@ import { plans, sprintPlan as sprint, partnershipPlans, capacityFacts } from '..
 import { pricingFaq } from '../data/faq';
 import { featuredProject } from '../data/showcase';
 import { contact } from '../data/site';
+import { serviceLd } from '../lib/structured-data';
 
 const calcPlans = plans.filter((p) => p.calc).map((p) => ({ id: p.id, name: p.name, ...p.calc! }));
 
@@ -39,7 +40,7 @@ const scenario = [
 ];
 ---
 
-<Base title="Pricing" description="Prototype Sprints from $995 and monthly innovation partnerships from $2,500. Transparent pricing and capacity, a written scope before every charge, and a calculator to estimate monthly cost." jsonLd={faqLd}>
+<Base title="Pricing: Prototype Sprints and Partnerships" description="Prototype Sprints from $995 and innovation partnerships from $2,500 a month. Transparent capacity, a written scope before any charge, and a cost calculator." jsonLd={[serviceLd('/pricing'), faqLd]}>
   <PageHero
     label="Pricing"
     title="Invest in ideas before you invest in development."
@@ -112,7 +113,7 @@ const scenario = [
           so new ideas are explored as they come up rather than waiting for the next budget cycle.
         </p>
       </div>
-      <div class="mt-12 grid gap-6 pt-3 lg:grid-cols-3">
+      <div class="mt-12 grid grid-cols-1 gap-6 pt-3 lg:grid-cols-3">
         {partnershipPlans.map((p, i) => <div data-reveal style={`--reveal-delay:${i * 80}ms`}><PriceCard plan={p} /></div>)}
       </div>
 

@@ -25,7 +25,7 @@ export function initMotion() {
   window.addEventListener('scroll', onScroll, { passive: true });
 
   // Reveal on scroll
-  const revealEls = Array.from(document.querySelectorAll<HTMLElement>('[data-reveal]'));
+  const revealEls = Array.from(document.querySelectorAll<HTMLElement>('[data-reveal]:not([data-reveal="load"])'));
   // Anything already in the viewport is shown at once, without waiting for the observer.
   const vh = window.innerHeight;
   revealEls.forEach((el) => {

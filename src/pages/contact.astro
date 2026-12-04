@@ -20,8 +20,8 @@ const callTopics = [
 ---
 
 <Base
-  title="Tell us your idea"
-  description="Tell Praxis RPT about an idea or a problem you think software could solve, or book a free 30-minute discovery call. No obligation, no payment and no account required."
+  title="Contact: Tell Us Your Idea"
+  description="Tell Praxis RPT about a software idea or problem, or request a free 30-minute discovery call. No obligation, no payment and no account required."
 >
   <script is:inline>
     (function () {
@@ -33,6 +33,7 @@ const callTopics = [
   <section class="glow relative pt-24 pb-20 sm:pt-32 lg:pt-40 lg:pb-32">
     <div class="wrap grid gap-8 sm:gap-12 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:gap-20">
       <div class="lg:sticky lg:top-28 lg:self-start">
+        <h1 class="sr-only">Contact Praxis RPT</h1>
         <div class="inline-flex rounded-lg border border-line-strong bg-white/[0.03] p-1" role="group" aria-label="How would you like to start?">
           <button type="button" class="intent-btn" data-intent-btn="idea">Tell us your idea</button>
           <button type="button" class="intent-btn" data-intent-btn="call">{contact.call.label.replace(' discovery', '')}</button>
@@ -40,7 +41,7 @@ const callTopics = [
 
         <div class="intro-idea mt-7 sm:mt-10">
           <p class="label">Start a conversation</p>
-          <h1 class="mt-3 text-[2.1rem] leading-[1.08] sm:mt-4 sm:text-5xl">Every great product starts with an idea.</h1>
+          <h2 class="mt-3 text-[2.1rem] leading-[1.08] sm:mt-4 sm:text-5xl">Every great product starts with an idea.</h2>
           <p class="mt-4 text-base text-muted sm:mt-6 sm:text-lg">
             Tell us what you're thinking. Whether it's a fully formed concept or a problem you're trying to solve, we'll help you explore what's possible.
           </p>
@@ -51,7 +52,7 @@ const callTopics = [
 
         <div class="intro-call mt-7 sm:mt-10">
           <p class="label">Free 30-minute call</p>
-          <h1 class="mt-3 text-[2.1rem] leading-[1.08] sm:mt-4 sm:text-5xl">Let's talk through your idea.</h1>
+          <h2 class="mt-3 text-[2.1rem] leading-[1.08] sm:mt-4 sm:text-5xl">Let's talk through your idea.</h2>
           <p class="mt-4 text-base text-muted sm:mt-6 sm:text-lg">
             A conversation with one of our engineers. There is no commitment to buy anything.
           </p>
@@ -102,7 +103,7 @@ const callTopics = [
     cursor: pointer;
   }
   .intent-btn:hover { color: #fff; }
-  .intent-btn[aria-pressed='true'] { background: var(--color-accent); color: #fff; }
+  .intent-btn[aria-pressed='true'] { background: var(--color-accent-strong); color: #fff; }
   :global(html[data-intent='call']) .intro-idea,
   :global(html:not([data-intent='call'])) .intro-call { display: none; }
 </style>

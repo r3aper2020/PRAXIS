@@ -2,7 +2,7 @@
 /**
  * Fixed 3D layer behind the home page. Each section marked `data-stage` is a
  * stop for the particle cloud; the cloud rests in a form while a section is
- * centred and transforms between forms as you scroll. Without WebGL, with
+ * centered and transforms between forms as you scroll. Without WebGL, with
  * reduced motion or Save-Data, a static glow is shown instead. Nothing is
  * drawn until that decision is made, so the page never flashes a placeholder.
  */
@@ -19,16 +19,16 @@
   import { canRun3D } from '../lib/can3d';
 
   const TEXTURES = [
-    '/3d/hyperion-ops.jpg',
+    '/3d/hyperion-ops.webp',
     // The Prototype Sprint example (the showcase's featured demo) joins the rotation.
-    '/3d/request-manager.jpg',
-    '/3d/crestview-capital.jpg',
-    '/3d/visionforge.jpg',
-    '/3d/fieldpilot.jpg',
-    '/3d/realtorpro.jpg',
-    '/3d/scenariolab.jpg',
-    '/3d/peopleops.jpg',
-    '/3d/cheerconnect-2.jpg',
+    '/3d/request-manager.webp',
+    '/3d/crestview-capital.webp',
+    '/3d/visionforge.webp',
+    '/3d/fieldpilot.webp',
+    '/3d/realtorpro.webp',
+    '/3d/scenariolab.webp',
+    '/3d/peopleops.webp',
+    '/3d/cheerconnect-2.webp',
   ];
 
   const root = document.querySelector<HTMLElement>('[data-cloud-root]');
@@ -54,7 +54,7 @@
           root,
           layer,
           textures: TEXTURES,
-          logoSrc: '/brand/mark.png',
+          logoSrc: '/brand/mark.webp',
           buildIndex: 0,
           onReady: () => {
             wrap.style.opacity = '1';
@@ -63,7 +63,11 @@
       })
       .catch(fallback);
   };
-  // Let text and layout paint first, then decide.
-  if ('requestIdleCallback' in window) window.requestIdleCallback(decide, { timeout: 400 });
-  else setTimeout(decide, 100);
+  // Let the page finish loading and paint first, then start on idle.
+  const idle = () => {
+    if ('requestIdleCallback' in window) window.requestIdleCallback(decide, { timeout: 600 });
+    else setTimeout(decide, 100);
+  };
+  if (document.readyState === 'complete') idle();
+  else window.addEventListener('load', idle, { once: true });
 </script>

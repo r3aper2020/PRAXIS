@@ -2,6 +2,7 @@
 import '@fontsource-variable/inter';
 import '../styles/global.css';
 import { site } from '../data/site';
+import { analyticsEnabled, analyticsDomain, analyticsSrc } from '../lib/analytics';
 
 /**
  * Full-screen shell for interactive demonstrations: no site header, footer or
@@ -16,11 +17,28 @@ const { title, description, canonicalPath } = Astro.props;
 <html lang="en">
   <head>
     <meta charset="utf-8" />
+    <script is:inline>document.documentElement.classList.add('js')</script>
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title} — {site.name}</title>
     <meta name="description" content={description} />
     <meta name="robots" content="noindex" />
     <link rel="canonical" href={new URL(canonicalPath, site.url).toString()} />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content={site.name} />
+    <meta property="og:title" content={`${title} — ${site.name}`} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={new URL(canonicalPath, site.url).toString()} />
+    <meta property="og:image" content={`${site.url}/og.png`} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:image" content={`${site.url}/og.png`} />
+    {
+      analyticsEnabled && (
+        <Fragment>
+          <script is:inline>window.plausible = window.plausible || function () { (window.plausible.q = window.plausible.q || []).push(arguments); };</script>
+          <script is:inline defer data-domain={analyticsDomain} src={analyticsSrc}></script>
+        </Fragment>
+      )
+    }
     <meta name="theme-color" content="#05080e" />
     <link rel="icon" href="/favicon.ico" sizes="48x48" />
     <link rel="icon" href="/icon-32.png" type="image/png" sizes="32x32" />

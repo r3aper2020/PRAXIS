@@ -4,7 +4,9 @@ interface Props { class?: string }
 const { class: cls = 'h-7' } = Astro.props;
 ---
 <img
-  src="/brand/logo.webp"
+  src="/brand/logo-342.webp"
+  srcset="/brand/logo-342.webp 342w, /brand/logo.webp 546w"
+  sizes="171px"
   alt="Praxis RPT"
   width="546"
   height="128"
