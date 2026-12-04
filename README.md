@@ -79,11 +79,13 @@ client page:
   email, marked Client once any of their requests is Won (otherwise Lead), with
   filters (Needs attention, Leads, Clients, Closed). Each person has one page
   with tabs, and a switcher when they have sent more than one request:
-  - **Overview**: to-dos (new request, due follow-up, open discovery questions),
-    stage and follow-up date, the discovery call (join, reschedule, cancel
-    through Cal.com) and their details.
-  - **Request**: what they sent and where it came from; permanent deletion
-    (through `deleteInquiry`, which first cancels an upcoming Cal.com call).
+  - **Overview**: a clickable stage bar; Next up (an upcoming call, new
+    requests, due follow-ups, answers that came in, questions to send); what
+    they asked for and where it came from; notes and recent activity; the
+    discovery call (join, reschedule, cancel through Cal.com), follow-up date,
+    discovery progress and key dates. At the bottom, permanent deletion of the
+    person or, when they sent several, of one request (`deleteInquiry`, which
+    first cancels an upcoming Cal.com call).
   - **Discovery**: the questions Claude drafted (`draftDiscovery`, Claude Opus
     5.5, `ANTHROPIC_API_KEY`): tick off and answer them; edit, add or remove
     questions; or draft again (`regenerateDiscovery`) using notes, emails and

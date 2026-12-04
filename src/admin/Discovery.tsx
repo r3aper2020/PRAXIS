@@ -191,6 +191,17 @@ export default function Discovery({
             </div>
           )}
         </div>
+        {i.message && (
+          <details className="group border-t border-line px-5 py-3">
+            <summary className="flex cursor-pointer list-none items-center gap-2 text-sm text-muted hover:text-white [&::-webkit-details-marker]:hidden">
+              <svg className="h-3 w-3 transition-transform group-open:rotate-90" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M6 3.5L10.5 8 6 12.5" />
+              </svg>
+              What {first} wrote
+            </summary>
+            <p className="mt-2 whitespace-pre-wrap border-l-2 border-line-strong pl-3 text-sm leading-relaxed text-white/80">{i.message}</p>
+          </details>
+        )}
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line px-5 py-2.5 text-xs text-muted-2">
           <span>Drafted by Claude{d.generatedAt ? ` · ${fmt(d.generatedAt)}` : ''}. Review before sending anything.</span>
           <button type="button" className="ml-auto text-xs text-muted hover:text-white" onClick={regenerate} title="Uses your notes, emails and answers so far, and keeps recorded answers">

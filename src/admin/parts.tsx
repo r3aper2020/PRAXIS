@@ -127,7 +127,7 @@ export function NoteBox({ inquiry: i, by, compact = false }: { inquiry: Inquiry;
 }
 
 /** Permanent deletion through the server, which cancels an upcoming Cal.com call first. */
-export function DeleteInquiry({ inquiry: i, onDeleted }: { inquiry: Inquiry; onDeleted: () => void }) {
+export function DeleteInquiry({ inquiry: i, label = 'Delete this request permanently', onDeleted }: { inquiry: Inquiry; label?: string; onDeleted: () => void }) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<null | { keepCall: boolean }>(null);
@@ -151,10 +151,10 @@ export function DeleteInquiry({ inquiry: i, onDeleted }: { inquiry: Inquiry; onD
   return (
     <div>
       <button type="button" className="text-sm text-red-300/80 hover:text-red-200" onClick={() => setConfirming({ keepCall: false })} disabled={busy}>
-        Delete this request permanently
+        {label}
       </button>
       <p className="mt-1 text-xs text-muted-2">
-        For deletion requests. To close it, set the stage to Archived instead.
+        Removes just this request; their other requests stay. To close it instead, use Archive by the stage bar.
         {upcomingCall && ` Deleting also cancels their call on ${fmt(upcomingCall)} in Cal.com.`}
       </p>
       {problem && (

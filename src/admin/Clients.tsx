@@ -8,7 +8,6 @@ import {
   agoDate,
   dateTime,
   dayLabel,
-  fmt,
   followUpState,
   groupPeople,
   isClosed,
@@ -28,12 +27,12 @@ import {
 /**
  * Clients: the admin's home. Everyone who sends an idea or books a call is a
  * person here (grouped by email). Each person has one page with tabs:
- * Overview, Request, Discovery, Emails and Notes & history. When someone has
+ * Overview, Discovery, Emails and Notes & history. When someone has
  * sent more than one request, a switcher picks which one the page works on.
  */
 
-export type Tab = 'overview' | 'request' | 'discovery' | 'emails' | 'history';
-export const TABS: Tab[] = ['overview', 'request', 'discovery', 'emails', 'history'];
+export type Tab = 'overview' | 'discovery' | 'emails' | 'history';
+export const TABS: Tab[] = ['overview', 'discovery', 'emails', 'history'];
 
 export const PEOPLE_FILTERS: { id: string; label: string; test: (p: Person) => boolean }[] = [
   { id: 'all', label: 'All', test: () => true },
@@ -299,16 +298,15 @@ function ClientPage({
     setTab('emails');
   };
 
-  const tabs: { id: Tab; label: string; badge?: string }[] = [
+  const tabs: { id: Tab; label: string; short?: string; badge?: string }[] = [
     { id: 'overview', label: 'Overview' },
-    { id: 'request', label: 'Request' },
     {
       id: 'discovery',
       label: 'Discovery',
       badge: current.discovery?.status === 'ready' && discoveryOpen ? String(discoveryOpen) : current.discovery?.status === 'drafting' ? '…' : undefined,
     },
     { id: 'emails', label: 'Emails', badge: emails.length ? String(emails.length) : undefined },
-    { id: 'history', label: 'Notes & history' },
+    { id: 'history', label: 'Notes & history', short: 'Notes' },
   ];
 
   return (
@@ -353,16 +351,23 @@ function ClientPage({
         </div>
       )}
 
-      <nav className="mt-5 flex gap-1 overflow-x-auto overflow-y-hidden border-b border-line [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" aria-label="Client sections">
+      <nav className="mt-5 flex overflow-x-auto sm:gap-1 overflow-y-hidden border-b border-line [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" aria-label="Client sections">
         {tabs.map((t) => (
           <button
             key={t.id}
             type="button"
             onClick={() => setTab(t.id)}
             aria-current={tab === t.id ? 'page' : undefined}
-            className={`-mb-px flex flex-none items-center gap-1.5 border-b-2 px-3 py-2.5 text-sm transition-colors ${tab === t.id ? 'border-accent text-white' : 'border-transparent text-muted hover:text-white'}`}
+            className={`-mb-px flex flex-none items-center gap-1.5 border-b-2 px-2 py-2.5 text-sm transition-colors sm:px-3 ${tab === t.id ? 'border-accent text-white' : 'border-transparent text-muted hover:text-white'}`}
           >
-            {t.label}
+            {t.short ? (
+              <>
+                <span className="sm:hidden">{t.short}</span>
+                <span className="hidden sm:inline">{t.label}</span>
+              </>
+            ) : (
+              t.label
+            )}
             {t.badge && <span className="num rounded-full bg-white/10 px-1.5 text-[0.65rem] text-white/80">{t.badge}</span>}
           </button>
         ))}
@@ -387,33 +392,17 @@ function ClientPage({
               onTab={setTab}
               onEmail={(withPreset) => startEmail(withPreset ?? null)}
             />
-            <div className="mt-10 border-t border-line pt-6">
+            <div className={`mt-10 grid gap-6 border-t border-line pt-6 ${several ? 'sm:grid-cols-2' : ''}`}>
+              {several && (
+                <DeleteInquiry
+                  inquiry={current}
+                  label={`Delete this ${current.intent === 'call' ? 'call request' : 'idea'} (${current.createdAt ? shortDate.format(current.createdAt.toDate()) : 'today'})`}
+                  onDeleted={() => setInquiryId(null)}
+                />
+              )}
               <DeletePerson name={p.name} inquiries={p.inquiries} onDeleted={onBack} />
             </div>
           </>
-        )}
-
-        {tab === 'request' && (
-          <div className="grid gap-6">
-            <div>
-              <p className="text-xs text-muted-2">
-                {current.intent === 'call' ? 'Call request' : 'Idea'} received {fmt(current.createdAt) || 'just now'}
-              </p>
-              <div className="card mt-2 whitespace-pre-wrap p-5 text-[0.95rem] leading-relaxed text-white/90">
-                {current.message || <span className="text-muted">They did not add a message.</span>}
-              </div>
-            </div>
-            <Facts rows={sourceRows(current, projectNames)} />
-            <div className="border-t border-line pt-6">
-              <DeleteInquiry
-                inquiry={current}
-                onDeleted={() => {
-                  setInquiryId(null);
-                  if (!several) onBack();
-                }}
-              />
-            </div>
-          </div>
         )}
 
         {tab === 'discovery' && <Discovery key={current.id} inquiry={current} by={by} onEmail={(withPreset) => startEmail(withPreset)} />}
@@ -671,6 +660,7 @@ function Overview({
 
   const chips = sourceRows(i, projectNames).map(([k, v]) => (k === 'Came in through' ? v : `${k}: ${v}`));
   const long = (i.message ?? '').length > 320 || (i.message ?? '').split('\n').length > 5;
+  const [fullMessage, setFullMessage] = useState(false);
 
   return (
     <div className="@container grid gap-7">
@@ -716,13 +706,13 @@ function Overview({
             </div>
             <div className="mt-3 rounded-xl border border-line bg-white/[0.02] p-4">
               {i.message ? (
-                <p className={`whitespace-pre-wrap text-[0.95rem] leading-relaxed text-white/90 ${long ? 'line-clamp-5' : ''}`}>{i.message}</p>
+                <p className={`whitespace-pre-wrap text-[0.95rem] leading-relaxed text-white/90 ${long && !fullMessage ? 'line-clamp-5' : ''}`}>{i.message}</p>
               ) : (
                 <p className="text-sm text-muted">{i.intent === 'call' ? `${first} booked a call without a message.` : 'They did not add a message.'}</p>
               )}
               {long && (
-                <button type="button" className="link mt-2 text-sm" onClick={() => onTab('request')}>
-                  Read all of it
+                <button type="button" className="link mt-2 text-sm" onClick={() => setFullMessage((f) => !f)} aria-expanded={fullMessage}>
+                  {fullMessage ? 'Show less' : 'Read all of it'}
                 </button>
               )}
               {chips.length > 0 && (
@@ -859,21 +849,6 @@ function MiniMeter({ label, list }: { label: string; list: { answered: boolean }
         <span className="block h-full rounded-full bg-emerald-400/80" style={{ width: `${list.length ? (done / list.length) * 100 : 0}%` }} />
       </span>
     </div>
-  );
-}
-
-function Facts({ rows }: { rows: [string, string][] }) {
-  const shown = rows.filter(([, v]) => v);
-  if (!shown.length) return null;
-  return (
-    <dl className="divide-y divide-line overflow-hidden rounded-xl border border-line text-sm">
-      {shown.map(([k, v]) => (
-        <div key={k} className="grid grid-cols-[8.5rem_1fr] gap-3 px-4 py-2.5">
-          <dt className="text-muted-2">{k}</dt>
-          <dd className="min-w-0 break-words text-white/85">{v}</dd>
-        </div>
-      ))}
-    </dl>
   );
 }
 
