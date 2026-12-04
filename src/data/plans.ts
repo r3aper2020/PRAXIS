@@ -48,7 +48,7 @@ export const plans: Plan[] = [
       'A focused scope you approve in writing',
       'Functional, interactive software',
       'Realistic synthetic data',
-      'Typical delivery in 3–5 business days after scope approval',
+      'Typical delivery in 3–5 business days after approval and payment',
       'One round of changes and a demo walkthrough',
       '30 days of hosting with a shareable link',
       'Source code that is yours once paid for, handed over on request',

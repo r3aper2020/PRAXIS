@@ -16,7 +16,7 @@ export const site = {
     { value: 'Engineer-built', label: 'Experienced software engineers' },
     { value: 'Your code', label: 'Ownership upon payment' },
   ],
-  factsNote: '*Business days, for appropriately scoped Prototype Sprints after scope approval.',
+  factsNote: '*Business days, for appropriately scoped Prototype Sprints, from scope approval and payment.',
 };
 
 export const nav = [

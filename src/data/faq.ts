@@ -38,7 +38,7 @@ export const faqGroups: FaqGroup[] = [
       },
       {
         q: 'What is included in a Sprint?',
-        a: 'One defined concept and its core functionality, built as an interactive prototype on realistic synthetic data; one round of changes; a demo walkthrough; and 30 days of hosting with a shareable link. An appropriately scoped Sprint is typically delivered in 3–5 business days after scope approval.',
+        a: 'One defined concept and its core functionality, built as an interactive prototype on realistic synthetic data; one round of changes within the approved scope; a demo walkthrough; and 30 days of hosting with a shareable link. An appropriately scoped Sprint is typically delivered in 3–5 business days after you approve the scope and pay.',
       },
       {
         q: 'How do monthly partnerships work?',
@@ -88,7 +88,7 @@ export const faqGroups: FaqGroup[] = [
       },
       {
         q: 'How do you handle confidentiality and security?',
-        a: 'Concepts are treated as confidential from the first message, and we are happy to sign a mutual NDA before discovery. Prototypes use synthetic data, are hosted behind unguessable links and are taken offline after their hosting period unless you ask otherwise.',
+        a: 'Concepts are treated as confidential from the first message, and we are happy to sign a mutual NDA before discovery. Prototypes use synthetic data, are hosted at private, unguessable links rather than behind a login (so share a link only with people who should see the prototype), and are taken offline after their hosting period unless you ask otherwise.',
       },
       {
         q: 'Can several people from my organization use the portal?',

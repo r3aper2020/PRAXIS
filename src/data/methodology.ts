@@ -116,15 +116,19 @@ export const topics = [
   },
 ];
 
+/**
+ * What each approach is designed for. Describe others neutrally: no claims
+ * about their quality, cost or speed that Praxis cannot support.
+ */
 export const comparison = {
-  columns: ['DIY AI development', 'Praxis RPT', 'Traditional development'],
+  columns: ['Self-service AI tools', 'Praxis RPT', 'Custom development'],
   rows: [
-    { label: 'Engineering experience', cells: ['Depends on the operator', 'Experienced engineers lead every build', 'Varies by team and vendor'] },
-    { label: 'Development acceleration', cells: ['Public AI tools', 'Proprietary AI-assisted tooling', 'Mostly manual'] },
-    { label: 'Architecture oversight', cells: ['Usually none', 'Human-defined and enforced', 'Human-defined'] },
-    { label: 'Delivery approach', cells: ['Ad hoc', 'Fixed scope, days', 'Project plan, months'] },
-    { label: 'Quality validation', cells: ['Rarely', 'Automated review plus human review', 'Formal QA'] },
-    { label: 'Initial objective', cells: ['Something that works once', 'A decision, with working software', 'A production system'] },
-    { label: 'Initial commitment', cells: ['Your time', 'From $995', 'Typically five to six figures'] },
+    { label: 'Designed for', cells: ['Building something yourself', 'Deciding whether an idea deserves a build', 'Building and running production software'] },
+    { label: 'Who does the work', cells: ['You', 'Experienced engineers directing in-house AI tooling', 'Your team or a development partner'] },
+    { label: 'Technical decisions', cells: ['Yours', 'Made, and accountable, by our engineers', 'Your team’s or your partner’s'] },
+    { label: 'How work is defined', cells: ['As you go', 'A fixed scope you approve in writing', 'A project plan or product roadmap'] },
+    { label: 'Review before delivery', cells: ['Whatever you put in place', 'Automated checks plus human review', 'Your team’s or your partner’s process'] },
+    { label: 'What you end up with', cells: ['What you built', 'Working software and a clearer decision', 'A production system'] },
+    { label: 'Getting started', cells: ['A subscription and your time', 'Sprints from $995', 'Scoped per project'] },
   ],
 };
