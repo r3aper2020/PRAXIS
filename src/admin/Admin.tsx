@@ -57,7 +57,7 @@ export default function Admin({ projectNames }: { projectNames: Record<string, s
 
   if (!user) {
     return (
-      <Centered title="Praxis RPT inquiries">
+      <Centered title="Admin sign-in">
         <p className="text-muted">Sign in with an approved Google account.</p>
         {error && <p className="mt-4 text-sm text-red-300" role="alert">{error}</p>}
         <button
@@ -177,8 +177,17 @@ function Workspace({
   return (
     <div className="flex h-dvh flex-col">
       <header className="flex flex-wrap items-center gap-x-6 gap-y-2 border-b border-line px-4 py-2.5 sm:px-6">
-        <a href="/" className="font-display text-lg text-white">
-          Praxis RPT
+        <a href="/" className="flex items-center gap-3" aria-label="Praxis RPT website">
+          <img
+            src="/brand/logo-342.webp"
+            srcSet="/brand/logo-342.webp 342w, /brand/logo.webp 546w"
+            sizes="128px"
+            alt="Praxis RPT"
+            width={546}
+            height={128}
+            className="block h-7 w-auto select-none"
+          />
+          <span className="hidden border-l border-line-strong pl-3 text-xs uppercase tracking-[0.14em] text-muted sm:inline">Admin</span>
         </a>
         <nav className="flex gap-1" aria-label="Views">
           {VIEWS.map((v) => (
@@ -258,6 +267,7 @@ function Centered({ title, children }: { title: string; children?: React.ReactNo
   return (
     <main className="grid min-h-dvh place-items-center p-6">
       <div className="card w-full max-w-md p-8 text-center">
+        <img src="/brand/logo-342.webp" alt="Praxis RPT" width={546} height={128} className="mx-auto mb-6 block h-9 w-auto select-none" />
         <h1 className="text-2xl">{title}</h1>
         {children && <div className="mt-3">{children}</div>}
       </div>
