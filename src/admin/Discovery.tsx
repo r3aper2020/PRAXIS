@@ -13,12 +13,16 @@ const TOPIC_ORDER = [
   'Success and next steps',
   'Timeline, budget and decisions',
 ];
-type Filter = 'all' | 'open' | 'before' | 'call';
+const topicRank = (t: string) => {
+  const n = TOPIC_ORDER.indexOf(t);
+  return n === -1 ? 99 : n;
+};
 
 /**
- * The discovery questions Claude drafted for this inquiry: tick them off and
- * record answers as you learn them, email the pre-call ones to the client
- * (after review), or draft again with your notes taken into account.
+ * The Discovery tab: Claude's read of the request, then the questions in two
+ * sections that match how they are used: "Before the call" (emailed to the
+ * client after review) and "On the call" (talked through, copied as notes).
+ * Tick questions off and record answers as you learn them.
  */
 export default function Discovery({
   inquiry: i,
@@ -28,23 +32,16 @@ export default function Discovery({
   onEmail: (preset: { subject: string; body: string }) => void;
 }) {
   const d = i.discovery;
-  const [filter, setFilter] = useState<Filter>('all');
-  const [open, setOpen] = useState<string | null>(null);
-  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [hideAnswered, setHideAnswered] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
   const questions = d?.questions ?? [];
-  const answered = questions.filter((q) => q.answered).length;
   const first = i.name.split(/\s+/)[0];
+  const drafting = busy || d?.status === 'drafting';
 
-  const groups = useMemo(() => {
-    const shown = questions.filter((q) =>
-      filter === 'open' ? !q.answered : filter === 'before' ? q.timing === 'before' : filter === 'call' ? q.timing === 'call' : true,
-    );
-    const by = new Map<string, DiscoveryQuestion[]>();
-    for (const q of shown) by.set(q.topic, [...(by.get(q.topic) ?? []), q]);
-    return [...by.entries()].sort((a, b) => (TOPIC_ORDER.indexOf(a[0]) + 99) % 99 - (TOPIC_ORDER.indexOf(b[0]) + 99) % 99);
-  }, [questions, filter]);
+  const before = useMemo(() => questions.filter((q) => q.timing === 'before'), [questions]);
+  const onCall = useMemo(() => questions.filter((q) => q.timing === 'call'), [questions]);
 
   const save = async (next: DiscoveryQuestion[]) => {
     setProblem(null);
@@ -69,163 +66,296 @@ export default function Discovery({
   };
 
   const emailBefore = () => {
-    const list = questions.filter((q) => q.timing === 'before' && !q.answered);
-    const body = [
-      `Hi ${first},`,
-      '',
-      'Thanks again for getting in touch. To make the most of our conversation, could you answer a few quick questions beforehand? Short answers are perfect, and skip anything you are not sure about.',
-      '',
-      list.map((q, n) => `${n + 1}. ${q.question}`).join('\n'),
-      '',
-      'Thanks!',
-    ].join('\n');
-    onEmail({ subject: 'A few questions before we talk', body });
+    const list = before.filter((q) => !q.answered);
+    onEmail({
+      subject: 'A few questions before we talk',
+      body: [
+        `Hi ${first},`,
+        '',
+        'Thanks again for getting in touch. To make the most of our conversation, could you answer a few quick questions beforehand? Short answers are perfect, and skip anything you are not sure about.',
+        '',
+        list.map((q, n) => `${n + 1}. ${q.question}`).join('\n'),
+        '',
+        'Thanks!',
+      ].join('\n'),
+    });
   };
 
-  const drafting = busy || d?.status === 'drafting';
-  const beforeOpen = questions.filter((q) => q.timing === 'before' && !q.answered).length;
+  const copyCallNotes = async () => {
+    const open = onCall.filter((q) => !q.answered);
+    const text = [`Discovery call: ${i.name}${i.company ? `, ${i.company}` : ''}`, '', ...open.map((q) => `- ${q.question}\n  `)].join('\n');
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2500);
+    } catch {
+      setProblem('Could not copy. Your browser blocked the clipboard.');
+    }
+  };
+
+  /* -------------------------------------------------- Empty, drafting, failed */
+
+  if (!d || drafting || d.status === 'failed') {
+    return (
+      <div className="rounded-xl border border-line p-6 text-center">
+        {drafting ? (
+          <>
+            <Spark className="mx-auto h-8 w-8 animate-pulse text-emerald-300" />
+            <p className="mt-3 text-white/90">Claude is reading the request and drafting questions…</p>
+            <p className="mt-1 text-sm text-muted">This takes up to a minute. You can leave this page.</p>
+          </>
+        ) : d?.status === 'failed' ? (
+          <>
+            <p className="text-white/90">The draft didn't work this time.</p>
+            <p className="mt-1 text-sm text-muted">{d.error ?? 'Unknown error.'}</p>
+            <button type="button" className="btn btn-primary btn-sm mt-4" onClick={regenerate}>
+              Try again
+            </button>
+          </>
+        ) : (
+          <>
+            <Spark className="mx-auto h-8 w-8 text-emerald-300" />
+            <p className="mt-3 text-white/90">No discovery questions yet</p>
+            <p className="mt-1 text-sm text-muted">Claude drafts them from {first}'s request in about a minute.</p>
+            <button type="button" className="btn btn-primary btn-sm mt-4" onClick={regenerate}>
+              Draft questions
+            </button>
+          </>
+        )}
+        {problem && <p className="mt-3 text-sm text-red-300" role="alert">{problem}</p>}
+      </div>
+    );
+  }
+
+  /* -------------------------------------------------- Ready */
 
   return (
-    <section className="mt-8 rounded-xl border border-line p-4 sm:p-5" aria-labelledby="discovery-h">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <h2 id="discovery-h" className="text-lg">Discovery questions</h2>
-        {d?.status === 'ready' && questions.length > 0 && (
-          <span className="num text-sm text-muted">
-            {answered} of {questions.length} answered
-          </span>
-        )}
-        <div className="ml-auto flex flex-wrap gap-2">
-          {d?.status === 'ready' && beforeOpen > 0 && (
-            <button type="button" className="btn btn-ghost btn-sm" onClick={emailBefore}>
-              Email the {beforeOpen} pre-call question{beforeOpen === 1 ? '' : 's'}
-            </button>
+    <div className="grid gap-7">
+      {/* Claude's read */}
+      <section className="overflow-hidden rounded-xl border border-line bg-white/[0.02]" aria-labelledby="read-h">
+        <div className="p-5">
+          <h2 id="read-h" className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-emerald-300/90">
+            <Spark className="h-4 w-4" />
+            Claude's read
+          </h2>
+          {d.summary && <p className="mt-3 text-[0.95rem] leading-relaxed text-white/90">{d.summary}</p>}
+          {(d.flags ?? []).length > 0 && (
+            <div className="mt-4">
+              <p className="text-xs font-medium text-amber-200/90">Worth checking</p>
+              <ul className="mt-1.5 grid gap-1.5">
+                {d.flags!.map((f) => (
+                  <li key={f} className="flex gap-2.5 text-sm leading-snug text-white/75">
+                    <span className="mt-[0.45rem] h-1.5 w-1.5 flex-none rounded-full bg-amber-300" aria-hidden="true" />
+                    {f}
+                  </li>
+                ))}
+              </ul>
+            </div>
           )}
-          <button type="button" className="btn btn-ghost btn-sm" onClick={regenerate} disabled={drafting}>
-            {drafting ? 'Drafting…' : d ? 'Draft again' : 'Draft questions'}
+        </div>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line px-5 py-2.5 text-xs text-muted-2">
+          <span>Drafted by Claude{d.generatedAt ? ` · ${fmt(d.generatedAt)}` : ''}. Review before sending anything.</span>
+          <button type="button" className="ml-auto text-xs text-muted hover:text-white" onClick={regenerate} title="Uses your notes, emails and answers so far, and keeps recorded answers">
+            Draft again
           </button>
         </div>
+      </section>
+
+      {problem && <p className="-mt-3 text-sm text-red-300" role="alert">{problem}</p>}
+
+      {/* Progress */}
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Meter label="Before the call" list={before} target="before-h" />
+        <Meter label="On the call" list={onCall} target="call-h" />
       </div>
 
-      {d?.status === 'ready' && questions.length > 0 && (
-        <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/[0.06]" aria-hidden="true">
-          <div className="h-full rounded-full bg-emerald-400/70 transition-all" style={{ width: `${(answered / questions.length) * 100}%` }} />
+      <label className="-mb-3 flex cursor-pointer items-center gap-2 justify-self-end text-sm text-muted">
+        <input type="checkbox" className="h-4 w-4 accent-[#3b7bff]" checked={hideAnswered} onChange={(e) => setHideAnswered(e.target.checked)} />
+        Hide answered
+      </label>
+
+      <Section
+        id="before-h"
+        title="Before the call"
+        subtitle={`Quick questions ${first} can answer by email.`}
+        list={before}
+        hideAnswered={hideAnswered}
+        onUpdate={update}
+        action={
+          before.some((q) => !q.answered) ? (
+            <button type="button" className="btn btn-ghost btn-sm" onClick={emailBefore}>
+              Email {before.filter((q) => !q.answered).length === 1 ? 'this' : 'these'} to {first}
+            </button>
+          ) : null
+        }
+      />
+
+      <Section
+        id="call-h"
+        title="On the call"
+        subtitle="Talk these through on the discovery call."
+        list={onCall}
+        hideAnswered={hideAnswered}
+        onUpdate={update}
+        action={
+          onCall.some((q) => !q.answered) ? (
+            <button type="button" className="btn btn-ghost btn-sm" onClick={copyCallNotes}>
+              {copied ? 'Copied' : 'Copy as call notes'}
+            </button>
+          ) : null
+        }
+      />
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------ Pieces */
+
+function Meter({ label, list, target }: { label: string; list: DiscoveryQuestion[]; target: string }) {
+  const done = list.filter((q) => q.answered).length;
+  const pct = list.length ? (done / list.length) * 100 : 0;
+  const complete = list.length > 0 && done === list.length;
+  return (
+    <button
+      type="button"
+      onClick={() => document.getElementById(target)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+      className="rounded-xl border border-line px-4 py-3 text-left transition-colors hover:border-line-strong"
+    >
+      <span className="flex items-baseline justify-between gap-3">
+        <span className="text-sm text-white/90">{label}</span>
+        <span className={`num text-xs ${complete ? 'text-emerald-300' : 'text-muted'}`}>
+          {done} of {list.length} answered
+        </span>
+      </span>
+      <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-white/[0.06]" aria-hidden="true">
+        <span className="block h-full rounded-full bg-emerald-400/80 transition-all" style={{ width: `${pct}%` }} />
+      </span>
+    </button>
+  );
+}
+
+function Section({
+  id,
+  title,
+  subtitle,
+  list,
+  hideAnswered,
+  onUpdate,
+  action,
+}: {
+  id: string;
+  title: string;
+  subtitle: string;
+  list: DiscoveryQuestion[];
+  hideAnswered: boolean;
+  onUpdate: (id: string, change: Partial<DiscoveryQuestion>) => void;
+  action: React.ReactNode;
+}) {
+  const shown = hideAnswered ? list.filter((q) => !q.answered) : list;
+  const groups = [...shown.reduce((m, q) => m.set(q.topic, [...(m.get(q.topic) ?? []), q]), new Map<string, DiscoveryQuestion[]>())].sort(
+    (a, b) => topicRank(a[0]) - topicRank(b[0]),
+  );
+  return (
+    <section aria-labelledby={id} className="scroll-mt-4">
+      <div className="flex flex-wrap items-end gap-x-4 gap-y-2 border-b border-line pb-3">
+        <div className="min-w-0 flex-1">
+          <h2 id={id} className="text-base text-white">{title}</h2>
+          <p className="text-sm text-muted">{subtitle}</p>
         </div>
-      )}
-
-      {problem && <p className="mt-3 text-sm text-red-300" role="alert">{problem}</p>}
-
-      {!d && !drafting && <p className="mt-3 text-sm text-muted">No questions drafted yet.</p>}
-      {drafting && (
-        <p className="mt-4 flex items-center gap-2.5 text-sm text-muted" role="status">
-          <span className="h-2 w-2 animate-pulse rounded-full bg-accent" />
-          Claude is reading the inquiry and drafting questions. This takes up to a minute.
-        </p>
-      )}
-      {d?.status === 'failed' && !drafting && (
-        <p className="mt-3 rounded-lg border border-red-400/30 bg-red-400/10 px-3 py-2 text-sm text-red-200" role="alert">
-          The draft failed: {d.error ?? 'unknown error'}. Use "Draft again" to retry.
-        </p>
-      )}
-
-      {d?.status === 'ready' && !drafting && (
-        <>
-          {d.summary && <p className="mt-4 text-sm leading-relaxed text-white/85">{d.summary}</p>}
-          {(d.flags ?? []).length > 0 && (
-            <ul className="mt-3 flex flex-wrap gap-1.5" aria-label="Flags">
-              {d.flags!.map((f) => (
-                <li key={f} className="rounded-full bg-amber-400/15 px-2.5 py-1 text-xs text-amber-100">{f}</li>
+        {action}
+      </div>
+      {list.length === 0 && <p className="mt-3 text-sm text-muted-2">None for this request.</p>}
+      {list.length > 0 && shown.length === 0 && <p className="mt-3 text-sm text-emerald-300/90">All answered.</p>}
+      <div className="mt-2 grid gap-4">
+        {groups.map(([topic, qs]) => (
+          <div key={topic}>
+            <h3 className="mt-2 text-[0.7rem] font-medium uppercase tracking-wider text-muted-2">{topic}</h3>
+            <ul className="mt-1">
+              {qs.map((q) => (
+                <QuestionRow key={q.id} q={q} onUpdate={onUpdate} />
               ))}
             </ul>
-          )}
-
-          <div className="mt-4 flex flex-wrap gap-1.5" role="tablist" aria-label="Show">
-            {(
-              [
-                ['all', 'All'],
-                ['open', 'Unanswered'],
-                ['before', 'Before the call'],
-                ['call', 'On the call'],
-              ] as [Filter, string][]
-            ).map(([id, label]) => (
-              <button
-                key={id}
-                type="button"
-                role="tab"
-                aria-selected={filter === id}
-                onClick={() => setFilter(id)}
-                className={`rounded-full px-2.5 py-1 text-xs ${filter === id ? 'bg-white text-ink' : 'bg-white/[0.05] text-muted hover:text-white'}`}
-              >
-                {label}
-              </button>
-            ))}
           </div>
-
-          <div className="mt-4 grid gap-5">
-            {groups.map(([topic, list]) => (
-              <div key={topic}>
-                <h3 className="text-xs uppercase tracking-wider text-muted-2">{topic}</h3>
-                <ul className="mt-2 grid gap-2">
-                  {list.map((q) => {
-                    const editing = open === q.id;
-                    const value = drafts[q.id] ?? q.answer;
-                    return (
-                      <li key={q.id} className={`rounded-lg border p-3 ${q.answered ? 'border-emerald-400/20 bg-emerald-400/[0.04]' : 'border-line'}`}>
-                        <div className="flex items-start gap-3">
-                          <input
-                            type="checkbox"
-                            className="mt-1 h-4 w-4 flex-none accent-[#34d399]"
-                            checked={q.answered}
-                            onChange={(e) => update(q.id, { answered: e.target.checked })}
-                            aria-label={`Answered: ${q.question}`}
-                          />
-                          <div className="min-w-0 flex-1">
-                            <p className={`text-sm ${q.answered ? 'text-white/70' : 'text-white/90'}`}>{q.question}</p>
-                            <p className="mt-1 text-xs text-muted-2">
-                              <span className={q.timing === 'before' ? 'text-sky-200/80' : 'text-violet-200/80'}>{q.timing === 'before' ? 'Before the call' : 'On the call'}</span>
-                              {q.why ? ` · ${q.why}` : ''}
-                            </p>
-                            {q.answer && !editing && (
-                              <button type="button" onClick={() => setOpen(q.id)} className="mt-2 block w-full whitespace-pre-wrap rounded-md bg-white/[0.04] px-2.5 py-1.5 text-left text-sm text-white/85 hover:bg-white/[0.07]">
-                                {q.answer}
-                              </button>
-                            )}
-                            {editing ? (
-                              <textarea
-                                className="input mt-2 min-h-[4rem]"
-                                rows={2}
-                                maxLength={2000}
-                                autoFocus
-                                placeholder="Their answer"
-                                value={value}
-                                onChange={(e) => setDrafts((x) => ({ ...x, [q.id]: e.target.value }))}
-                                onBlur={() => {
-                                  setOpen(null);
-                                  const text = value.trim();
-                                  if (text !== q.answer) update(q.id, { answer: text, answered: text ? true : q.answered });
-                                }}
-                              />
-                            ) : (
-                              !q.answer && (
-                                <button type="button" className="link mt-1.5 text-xs" onClick={() => setOpen(q.id)}>
-                                  Add answer
-                                </button>
-                              )
-                            )}
-                          </div>
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </div>
-            ))}
-            {groups.length === 0 && <p className="text-sm text-muted-2">Nothing here.</p>}
-          </div>
-          <p className="mt-4 text-xs text-muted-2">
-            Drafted by Claude{d.generatedAt ? ` on ${fmt(d.generatedAt)}` : ''}. Review before sending anything to the client. "Draft again" takes your notes, emails and answers into account.
-          </p>
-        </>
-      )}
+        ))}
+      </div>
     </section>
+  );
+}
+
+function QuestionRow({ q, onUpdate }: { q: DiscoveryQuestion; onUpdate: (id: string, change: Partial<DiscoveryQuestion>) => void }) {
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState(q.answer);
+
+  const commit = () => {
+    setEditing(false);
+    const value = text.trim();
+    if (value !== q.answer) onUpdate(q.id, { answer: value, answered: value ? true : q.answered });
+  };
+
+  return (
+    <li className="group flex gap-3 rounded-lg px-1 py-2.5 hover:bg-white/[0.02]">
+      <button
+        type="button"
+        role="checkbox"
+        aria-checked={q.answered}
+        aria-label={q.answered ? 'Mark as not answered' : 'Mark as answered'}
+        onClick={() => onUpdate(q.id, { answered: !q.answered })}
+        className={`mt-0.5 grid h-5 w-5 flex-none place-items-center rounded-full border transition-colors ${q.answered ? 'border-emerald-400 bg-emerald-400 text-ink' : 'border-white/25 hover:border-white/60'}`}
+      >
+        {q.answered && (
+          <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M4 8.5l2.5 2.5L12 5.5" />
+          </svg>
+        )}
+      </button>
+      <div className="min-w-0 flex-1">
+        <p className={`text-[0.95rem] leading-snug ${q.answered ? 'text-white/60' : 'text-white/90'}`}>{q.question}</p>
+        {q.why && <p className="mt-0.5 text-xs text-muted-2">{q.why}</p>}
+
+        {editing ? (
+          <div className="mt-2">
+            <textarea
+              className="input min-h-[4.5rem]"
+              rows={2}
+              maxLength={2000}
+              autoFocus
+              placeholder="What they said"
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              onBlur={commit}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) commit();
+                if (e.key === 'Escape') {
+                  setText(q.answer);
+                  setEditing(false);
+                }
+              }}
+            />
+            <p className="mt-1 text-[0.7rem] text-muted-2">Saves when you click away. Esc to cancel.</p>
+          </div>
+        ) : q.answer ? (
+          <button
+            type="button"
+            onClick={() => setEditing(true)}
+            className="mt-2 block w-full whitespace-pre-wrap border-l-2 border-emerald-400/60 bg-emerald-400/[0.05] py-1.5 pl-3 pr-2 text-left text-sm text-white/85 hover:bg-emerald-400/[0.09]"
+            title="Edit answer"
+          >
+            {q.answer}
+          </button>
+        ) : (
+          <button type="button" className="mt-1 text-xs text-accent/80 hover:text-accent" onClick={() => setEditing(true)}>
+            + Add their answer
+          </button>
+        )}
+      </div>
+    </li>
+  );
+}
+
+function Spark({ className = '' }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M12 4l1.8 5.2L19 11l-5.2 1.8L12 18l-1.8-5.2L5 11l5.2-1.8z" />
+    </svg>
   );
 }
