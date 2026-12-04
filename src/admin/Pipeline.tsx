@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { FollowUpChip, Pill } from './Inbox';
+import { FollowUpChip, Pill } from './parts';
 import { ago, fmt, setStatus, statusOf, type Inquiry, type StatusId } from './shared';
 
 /** The working stages, shown as columns that share the width. */

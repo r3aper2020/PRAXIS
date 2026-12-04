@@ -301,7 +301,7 @@ export function digestEmail(items: DigestItem[], b: Brand, timeZone: string): { 
         `${i.overdue ? 'Overdue ' : ''}${day.format(i.due)}`,
         [i.company ? `${i.name} (${i.company})` : i.name, i.note].filter(Boolean).join(': '),
       ]),
-      button: { label: 'Open the admin', href: `${site}/admin?view=inbox&filter=due` },
+      button: { label: 'Open the admin', href: `${site}/admin?view=clients&f=attention` },
       reason: `Sent each morning when follow-ups are due, by the admin page on ${host(site)}.`,
     },
   };

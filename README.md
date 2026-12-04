@@ -71,31 +71,29 @@ secret) live in Google Secret Manager and are read by the functions.
 
 ## Inquiries admin
 
-`/admin` (not linked, noindex, out of the sitemap) is a small CRM for
-inquiries, with four views over one live feed:
+`/admin` (not linked, noindex, out of the sitemap) is a small CRM. It has three
+views over one live feed of inquiries; clicking anything opens that person's
+client page:
 
-- **Inbox**: search and filter (including "Follow-ups due"), and each inquiry
-  with where it came from, its booking, status, follow-up date and note,
-  private notes and a full history. "Email" sends a message in the branded
-  template through the `sendLeadEmail` function (from `EMAIL_FROM`, replies
-  and a copy to `CONTACT_EMAIL`), logs it, and moves a New inquiry to
-  Contacted. Inquiries can be deleted on request through the `deleteInquiry`
-  function, which first cancels any upcoming call in Cal.com (`CAL_API_KEY`;
-  Cal.com emails the client) and deletes nothing if that fails.
-- **Discovery questions** (on each inquiry): when an inquiry is created, the
-  `draftDiscovery` function asks Claude (Opus 5.5, `ANTHROPIC_API_KEY`, structured
-  output) for a summary, flags and 10 to 18 questions the plan needs answered,
-  each marked Before the call or On the call. Admins tick them off and record
-  answers, email the pre-call ones through the composer after review, or
-  "Draft again" (`regenerateDiscovery`), which uses notes, emails and answers
-  so far and keeps recorded answers. Nothing is sent to the client automatically.
-- **Clients**: everyone who has reached out, grouped by email address, marked
-  Client once any of their inquiries is Won (otherwise Lead). Each person's
-  page shows their details, all their inquiries and calls, and one combined
-  timeline of emails, bookings, notes and status changes; "Email" logs on
-  their most recent open inquiry. Derived from inquiries; nothing extra stored.
-- **Pipeline**: the four working stages as columns, with Won and Lost as a
-  slim Closed lane; drag cards between them.
+- **Clients** (the home): everyone who sent an idea or booked a call, grouped by
+  email, marked Client once any of their requests is Won (otherwise Lead), with
+  filters (Needs attention, Leads, Clients, Closed). Each person has one page
+  with tabs, and a switcher when they have sent more than one request:
+  - **Overview**: to-dos (new request, due follow-up, open discovery questions),
+    stage and follow-up date, the discovery call (join, reschedule, cancel
+    through Cal.com) and their details.
+  - **Request**: what they sent and where it came from; permanent deletion
+    (through `deleteInquiry`, which first cancels an upcoming Cal.com call).
+  - **Discovery**: the questions Claude drafted (`draftDiscovery`, Claude Opus
+    5.5, `ANTHROPIC_API_KEY`): tick off and answer them, email the pre-call ones
+    after review, or draft again (`regenerateDiscovery`) using notes, emails and
+    answers so far. Nothing is sent to the client automatically.
+  - **Emails**: write an email in the branded template (`sendLeadEmail`, from
+    `EMAIL_FROM`, replies and a copy to `CONTACT_EMAIL`, optional "Book a call"
+    button) and see what was sent.
+  - **Notes & history**: private notes and a day-by-day history.
+- **Pipeline**: the four working stages as columns, with Won and Lost as a slim
+  Closed lane; drag cards between them.
 - **Calendar**: a month view of when people reached out, discovery calls and
   follow-ups, with a day agenda and the next two weeks.
 

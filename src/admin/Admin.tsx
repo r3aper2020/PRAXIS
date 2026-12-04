@@ -2,24 +2,22 @@ import { useEffect, useMemo, useState } from 'react';
 import { GoogleAuthProvider, onAuthStateChanged, signInWithCredential, signInWithPopup, signOut, type User } from 'firebase/auth';
 import { collection, doc, getDoc, limit, onSnapshot, orderBy, query, updateDoc } from 'firebase/firestore';
 import { firebase, firebaseConfigured } from '../lib/firebase';
-import Inbox, { FILTERS } from './Inbox';
 import Pipeline from './Pipeline';
 import Calendar from './Calendar';
-import Clients from './Clients';
+import Clients, { PEOPLE_FILTERS, TABS, type Tab } from './Clients';
 import { isDue, type AdminProfile, type Inquiry } from './shared';
 
 /**
  * The private admin (/admin): a small CRM for inquiries. Google sign-in;
- * access requires an admins/{email} document. Four views share one live
- * feed of inquiries: Inbox (list and detail), Clients (one page per person),
- * Pipeline (board) and Calendar.
+ * access requires an admins/{email} document. Three views share one live
+ * feed of inquiries: Clients (the home: one tabbed page per person), Pipeline
+ * (board) and Calendar. Clicking anything opens that person's page.
  * firestore.rules limits what can be written; emails go through the
  * sendLeadEmail function.
  */
 
-type View = 'inbox' | 'clients' | 'pipeline' | 'calendar';
+type View = 'clients' | 'pipeline' | 'calendar';
 const VIEWS: { id: View; label: string }[] = [
-  { id: 'inbox', label: 'Inbox' },
   { id: 'clients', label: 'Clients' },
   { id: 'pipeline', label: 'Pipeline' },
   { id: 'calendar', label: 'Calendar' },
@@ -106,10 +104,15 @@ function Workspace({
   projectNames: Record<string, string>;
 }) {
   const params = new URLSearchParams(window.location.search);
-  const [view, setView] = useState<View>(() => (VIEWS.some((v) => v.id === params.get('view')) ? (params.get('view') as View) : 'inbox'));
-  const [selected, setSelected] = useState<string | null>(() => params.get('i'));
+  const [view, setView] = useState<View>(() => (VIEWS.some((v) => v.id === params.get('view')) ? (params.get('view') as View) : 'clients'));
   const [person, setPerson] = useState<string | null>(() => params.get('p'));
-  const [filter, setFilter] = useState(() => (FILTERS.some((f) => f.id === params.get('filter')) ? params.get('filter')! : 'open'));
+  const [inquiryId, setInquiryId] = useState<string | null>(() => params.get('i'));
+  const [tab, setTab] = useState<Tab>(() => (TABS.includes(params.get('t') as Tab) ? (params.get('t') as Tab) : 'overview'));
+  // Older links (?filter=due from the reminder email) map onto "Needs attention".
+  const [filter, setFilter] = useState(() => {
+    const f = params.get('f') ?? params.get('filter');
+    return f === 'due' ? 'attention' : PEOPLE_FILTERS.some((x) => x.id === f) ? f! : 'all';
+  });
   const [items, setItems] = useState<Inquiry[] | null>(null);
   const [loadError, setLoadError] = useState(false);
 
@@ -122,35 +125,42 @@ function Workspace({
     );
   }, []);
 
-  // Keep the view, filter and selection in the address bar, so they survive a reload and can be linked to.
+  // A link to an inquiry (?i=..., e.g. "Open in admin" in alert emails) opens that person's page.
   useEffect(() => {
-    const url = new URL(window.location.href);
-    url.searchParams.set('view', view);
-    if (view === 'inbox') url.searchParams.set('filter', filter);
-    else url.searchParams.delete('filter');
-    if (view === 'inbox' && selected) url.searchParams.set('i', selected);
-    else url.searchParams.delete('i');
-    if (view === 'clients' && person) url.searchParams.set('p', person);
-    else url.searchParams.delete('p');
-    window.history.replaceState(null, '', url);
-  }, [view, filter, selected, person]);
-
-  // A link straight to an inquiry (from an alert email) should show it even if the filter would hide it.
-  useEffect(() => {
-    if (!items || !selected) return;
-    const item = items.find((i) => i.id === selected);
-    const f = FILTERS.find((x) => x.id === filter);
-    if (item && f && !f.test(item)) setFilter('all');
+    if (!items || person || !inquiryId) return;
+    const hit = items.find((i) => i.id === inquiryId);
+    if (hit) {
+      setPerson(hit.email.trim().toLowerCase());
+      setView('clients');
+    }
   }, [items]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const due = useMemo(() => (items ?? []).filter(isDue).length, [items]);
+  // Keep where you are in the address bar, so it survives a reload and can be linked to.
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    for (const k of ['view', 'p', 'i', 't', 'f', 'filter']) url.searchParams.delete(k);
+    url.searchParams.set('view', view);
+    if (view === 'clients') {
+      if (filter !== 'all') url.searchParams.set('f', filter);
+      if (person) {
+        url.searchParams.set('p', person);
+        if (inquiryId) url.searchParams.set('i', inquiryId);
+        if (tab !== 'overview') url.searchParams.set('t', tab);
+      }
+    }
+    window.history.replaceState(null, '', url);
+  }, [view, filter, person, inquiryId, tab]);
 
+  const attention = useMemo(() => (items ?? []).filter((i) => i.status === 'new' || isDue(i)).length, [items]);
+
+  /** Opens the person who sent this inquiry, on that request. */
   const open = (id: string) => {
-    const item = items?.find((i) => i.id === id);
-    const f = FILTERS.find((x) => x.id === filter);
-    if (item && f && !f.test(item)) setFilter('all');
-    setSelected(id);
-    setView('inbox');
+    const hit = items?.find((i) => i.id === id);
+    if (!hit) return;
+    setPerson(hit.email.trim().toLowerCase());
+    setInquiryId(id);
+    setTab('overview');
+    setView('clients');
   };
 
   const updateProfile = (p: Partial<AdminProfile>) => setProfile({ ...profile, ...p });
@@ -180,9 +190,9 @@ function Workspace({
               className={`relative rounded-lg px-3 py-1.5 text-sm transition-colors ${view === v.id ? 'bg-white/10 text-white' : 'text-muted hover:text-white'}`}
             >
               {v.label}
-              {v.id === 'inbox' && due > 0 && (
-                <span className="num ml-1.5 rounded-full bg-amber-400/90 px-1.5 text-[0.65rem] font-semibold text-ink" aria-label={`${due} follow-ups due`}>
-                  {due}
+              {v.id === 'clients' && attention > 0 && (
+                <span className="num ml-1.5 rounded-full bg-amber-400/90 px-1.5 text-[0.65rem] font-semibold text-ink" aria-label={`${attention} need attention`}>
+                  {attention}
                 </span>
               )}
             </button>
@@ -199,12 +209,16 @@ function Workspace({
           </button>
         </div>
       </header>
-      {view === 'inbox' && (
-        <Inbox
+      {loadError && <p className="p-6 text-red-300" role="alert">Could not load inquiries. Check that this account is an admin, then reload.</p>}
+      {!loadError && view === 'clients' && (
+        <Clients
           items={items}
-          loadError={loadError}
-          selected={selected}
-          setSelected={setSelected}
+          person={person}
+          setPerson={setPerson}
+          inquiryId={inquiryId}
+          setInquiryId={setInquiryId}
+          tab={tab}
+          setTab={setTab}
           filter={filter}
           setFilter={setFilter}
           user={user}
@@ -213,9 +227,8 @@ function Workspace({
           projectNames={projectNames}
         />
       )}
-      {view === 'clients' && <Clients items={items} selected={person} setSelected={setPerson} profile={profile} onProfile={updateProfile} onOpen={open} />}
-      {view === 'pipeline' && <Pipeline items={items} by={user.email ?? ''} onOpen={open} />}
-      {view === 'calendar' && <Calendar items={items} onOpen={open} />}
+      {!loadError && view === 'pipeline' && <Pipeline items={items} by={user.email ?? ''} onOpen={open} />}
+      {!loadError && view === 'calendar' && <Calendar items={items} onOpen={open} />}
     </div>
   );
 }
