@@ -101,6 +101,7 @@ How to work:
 
 Rules:
 - Ask only what the inquiry does not already answer. Never ask them to repeat what they told us.
+- Every question must be answerable in typed words: clients answer "before" questions on a text-only web page. Never ask them to send, attach, upload or share a file, screenshot, photo, document or link. Ask them to describe it instead, e.g. "What columns does your booking spreadsheet have?" rather than "Could you send a screenshot of it?". Seeing their current tools belongs on the call, where they can share their screen; at most one "call" question may suggest that.
 - 8 to 14 need questions plus the ideas. Mark quick facts and examples "before" (answerable in writing) and discussions "call". Ideas are always "call": they are for the conversation.
 - Plain, friendly language to the client, one question each, no jargon.
 - If the inquiry is very short or vague, start with the problem they are solving and the one thing the prototype must show.
