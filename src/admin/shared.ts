@@ -112,3 +112,78 @@ export async function setStatus(inquiryId: string, status: StatusId, by: string)
   batch.set(doc(collection(ref, 'activity')), { type: 'status', text: `Status changed to ${statusOf(status).label}`, by, at: serverTimestamp(), status });
   await batch.commit();
 }
+
+/* ------------------------------------------------------------ People */
+
+/** Everyone who has reached out, grouped by email address. Derived from inquiries; nothing extra is stored. */
+export interface Person {
+  /** Lowercase email: the grouping key. */
+  key: string;
+  name: string;
+  email: string;
+  company: string;
+  /** Their inquiries, newest first. */
+  inquiries: Inquiry[];
+  /** A client once any of their inquiries is Won. */
+  isClient: boolean;
+  firstContact: Date | null;
+  /** Latest of: an inquiry sent, an email from us, or a call that has happened. */
+  lastContact: Date | null;
+  nextCall: { at: Date; inquiryId: string; meetingUrl: string | null } | null;
+  dueFollowUps: number;
+  openInquiries: number;
+}
+
+export function groupPeople(items: Inquiry[], now = new Date()): Person[] {
+  const map = new Map<string, Inquiry[]>();
+  for (const i of items) {
+    const key = (i.email || '').trim().toLowerCase();
+    if (!key) continue;
+    map.set(key, [...(map.get(key) ?? []), i]);
+  }
+  const people: Person[] = [];
+  for (const [key, list] of map) {
+    const inquiries = [...list].sort((a, b) => (b.createdAt?.toMillis() ?? Date.now()) - (a.createdAt?.toMillis() ?? Date.now()));
+    const latest = inquiries[0];
+    const times: number[] = [];
+    let first: number | null = null;
+    let nextCall: Person['nextCall'] = null;
+    for (const i of inquiries) {
+      const created = i.createdAt?.toMillis() ?? now.getTime();
+      times.push(created);
+      first = first === null ? created : Math.min(first, created);
+      if (i.lastEmailAt) times.push(i.lastEmailAt.toMillis());
+      const start = i.booking?.status === 'booked' ? i.booking.startTime?.toDate() : null;
+      if (start) {
+        if (start <= now) times.push(start.getTime());
+        else if (!nextCall || start < nextCall.at) nextCall = { at: start, inquiryId: i.id, meetingUrl: i.booking?.meetingUrl ?? null };
+      }
+    }
+    people.push({
+      key,
+      name: latest.name || key,
+      email: latest.email,
+      company: inquiries.find((i) => i.company)?.company ?? '',
+      inquiries,
+      isClient: inquiries.some((i) => i.status === 'won'),
+      firstContact: first === null ? null : new Date(first),
+      lastContact: times.length ? new Date(Math.max(...times)) : null,
+      nextCall,
+      dueFollowUps: inquiries.filter(isDue).length,
+      openInquiries: inquiries.filter((i) => !isClosed(i.status)).length,
+    });
+  }
+  return people.sort((a, b) => (b.lastContact?.getTime() ?? 0) - (a.lastContact?.getTime() ?? 0));
+}
+
+/** "2d ago" for a Date. */
+export function agoDate(d: Date | null): string {
+  if (!d) return '';
+  const mins = Math.round((Date.now() - d.getTime()) / 60000);
+  if (mins < 1) return 'just now';
+  if (mins < 60) return `${mins}m ago`;
+  const hours = Math.round(mins / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.round(hours / 24);
+  return days < 7 ? `${days}d ago` : shortDate.format(d);
+}

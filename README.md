@@ -72,7 +72,7 @@ secret) live in Google Secret Manager and are read by the functions.
 ## Inquiries admin
 
 `/admin` (not linked, noindex, out of the sitemap) is a small CRM for
-inquiries, with three views over one live feed:
+inquiries, with four views over one live feed:
 
 - **Inbox**: search and filter (including "Follow-ups due"), and each inquiry
   with where it came from, its booking, status, follow-up date and note,
@@ -80,7 +80,13 @@ inquiries, with three views over one live feed:
   template through the `sendLeadEmail` function (from `EMAIL_FROM`, replies
   and a copy to `CONTACT_EMAIL`), logs it, and moves a New inquiry to
   Contacted. Inquiries can be deleted on request.
-- **Pipeline**: a board with a column per status; drag cards to move them.
+- **Clients**: everyone who has reached out, grouped by email address, marked
+  Client once any of their inquiries is Won (otherwise Lead). Each person's
+  page shows their details, all their inquiries and calls, and one combined
+  timeline of emails, bookings, notes and status changes; "Email" logs on
+  their most recent open inquiry. Derived from inquiries; nothing extra stored.
+- **Pipeline**: the four working stages as columns, with Won and Lost as a
+  slim Closed lane; drag cards between them.
 - **Calendar**: a month view of when people reached out, discovery calls and
   follow-ups, with a day agenda and the next two weeks.
 

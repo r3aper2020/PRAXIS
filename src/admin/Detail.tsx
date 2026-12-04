@@ -249,7 +249,7 @@ export default function Detail({
   );
 }
 
-function TimelineEntry({ entry: a }: { entry: Activity }) {
+export function TimelineEntry({ entry: a }: { entry: Activity }) {
   if (a.type === 'email') {
     return (
       <li className="rounded-lg border border-accent/30 bg-accent-soft/40 p-3 text-sm">
@@ -372,7 +372,7 @@ function FollowUp({ inquiry: i, by }: { inquiry: Inquiry; by: string }) {
 
 /* ------------------------------------------------------------ Composer */
 
-function Composer({
+export function Composer({
   inquiry: i,
   profile,
   onProfile,

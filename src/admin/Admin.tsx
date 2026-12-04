@@ -5,19 +5,22 @@ import { firebase, firebaseConfigured } from '../lib/firebase';
 import Inbox, { FILTERS } from './Inbox';
 import Pipeline from './Pipeline';
 import Calendar from './Calendar';
+import Clients from './Clients';
 import { isDue, type AdminProfile, type Inquiry } from './shared';
 
 /**
  * The private admin (/admin): a small CRM for inquiries. Google sign-in;
- * access requires an admins/{email} document. Three views share one live
- * feed of inquiries: Inbox (list and detail), Pipeline (board) and Calendar.
+ * access requires an admins/{email} document. Four views share one live
+ * feed of inquiries: Inbox (list and detail), Clients (one page per person),
+ * Pipeline (board) and Calendar.
  * firestore.rules limits what can be written; emails go through the
  * sendLeadEmail function.
  */
 
-type View = 'inbox' | 'pipeline' | 'calendar';
+type View = 'inbox' | 'clients' | 'pipeline' | 'calendar';
 const VIEWS: { id: View; label: string }[] = [
   { id: 'inbox', label: 'Inbox' },
+  { id: 'clients', label: 'Clients' },
   { id: 'pipeline', label: 'Pipeline' },
   { id: 'calendar', label: 'Calendar' },
 ];
@@ -105,6 +108,7 @@ function Workspace({
   const params = new URLSearchParams(window.location.search);
   const [view, setView] = useState<View>(() => (VIEWS.some((v) => v.id === params.get('view')) ? (params.get('view') as View) : 'inbox'));
   const [selected, setSelected] = useState<string | null>(() => params.get('i'));
+  const [person, setPerson] = useState<string | null>(() => params.get('p'));
   const [filter, setFilter] = useState(() => (FILTERS.some((f) => f.id === params.get('filter')) ? params.get('filter')! : 'open'));
   const [items, setItems] = useState<Inquiry[] | null>(null);
   const [loadError, setLoadError] = useState(false);
@@ -126,8 +130,10 @@ function Workspace({
     else url.searchParams.delete('filter');
     if (view === 'inbox' && selected) url.searchParams.set('i', selected);
     else url.searchParams.delete('i');
+    if (view === 'clients' && person) url.searchParams.set('p', person);
+    else url.searchParams.delete('p');
     window.history.replaceState(null, '', url);
-  }, [view, filter, selected]);
+  }, [view, filter, selected, person]);
 
   // A link straight to an inquiry (from an alert email) should show it even if the filter would hide it.
   useEffect(() => {
@@ -207,6 +213,7 @@ function Workspace({
           projectNames={projectNames}
         />
       )}
+      {view === 'clients' && <Clients items={items} selected={person} setSelected={setPerson} profile={profile} onProfile={updateProfile} onOpen={open} />}
       {view === 'pipeline' && <Pipeline items={items} by={user.email ?? ''} onOpen={open} />}
       {view === 'calendar' && <Calendar items={items} onOpen={open} />}
     </div>
