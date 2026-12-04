@@ -37,9 +37,10 @@ All copy that is likely to change lives in `src/data/`:
 | `site.ts` | Name, tagline, contact email, nav and footer links |
 | `plans.ts` | The four offerings, prices, inclusions, partnership terms |
 | `showcase.ts` | The eight showcase projects (images in `src/assets/showcase/`) |
-| `faq.ts` | The 21 FAQ questions, grouped |
-| `steps.ts` | How It Works steps, portal statuses |
+| `faq.ts` | The FAQ page's questions, grouped |
+| `process.ts` | How It Works: the four steps, Sprint deliverables, client workspace, focused FAQ |
 | `methodology.ts`, `about.ts` | Methodology topics and About principles |
+| `useCases.ts` | The Use Cases page's five customer segments |
 
 Pages are in `src/pages/`; shared blocks in `src/components/`.
 

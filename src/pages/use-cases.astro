@@ -28,7 +28,7 @@ const bySlug = new Map(projects.map((p) => [p.slug, p]));
 
   <nav class="rule" aria-label="Use cases on this page">
     <div class="wrap">
-      <ul class="flex flex-wrap gap-x-6 gap-y-2 py-5 text-sm">
+      <ul class="flex flex-wrap gap-x-6 gap-y-2 pt-5 text-sm">
         {
           useCases.map((u, i) => (
             <li>
@@ -40,12 +40,15 @@ const bySlug = new Map(projects.map((p) => [p.slug, p]));
           ))
         }
       </ul>
+      <p class="pt-3 pb-5 text-xs text-muted-2">
+        The related demonstrations below are fictional concepts on synthetic data, built to show what we can do. None of them is a client engagement.
+      </p>
     </div>
   </nav>
 
   {
     useCases.map((u, i) => (
-      <section id={u.id} class:list={['section rule scroll-mt-20', i % 2 === 1 && 'bg-ink-2/40']} aria-labelledby={`${u.id}-h`}>
+      <section id={u.id} class:list={['section scroll-mt-20 border-t border-line-strong', i % 2 === 1 && 'bg-ink-2']} aria-labelledby={`${u.id}-h`}>
         <div class="wrap grid gap-12 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:gap-16">
           <div data-reveal>
             <p class="label">
@@ -98,38 +101,15 @@ const bySlug = new Map(projects.map((p) => [p.slug, p]));
                 );
               })}
             </ul>
-            <p class="mt-3 text-xs text-muted-2">Fictional concept demonstrations on synthetic data, not client engagements.</p>
           </div>
         </div>
       </section>
     ))
   }
 
-  <section class="section rule">
-    <div class="wrap grid gap-10 lg:grid-cols-2 lg:gap-16">
-      <div data-reveal>
-        <p class="label">Wherever you start</p>
-        <h2 class="mt-3 text-3xl sm:text-4xl">One Sprint to answer a question. A partnership to keep exploring.</h2>
-      </div>
-      <div class="prose-site text-[1.05rem]" data-reveal style="--reveal-delay:100ms">
-        <p>
-          A natural starting point is a single Prototype Sprint: one focused idea, built as working software and ready to try in as little as 3–5 business
-          days after you approve the scope. Organizations with a steady flow of ideas keep going with a monthly innovation partnership.
-        </p>
-        <p>
-          Not every problem needs custom software. If an existing product would serve you better, or the idea does not need a prototype at all, we will
-          tell you before you spend anything.
-        </p>
-        <p class="!mt-5">
-          <a href="/services">Compare Sprints and partnerships →</a>
-        </p>
-      </div>
-    </div>
-  </section>
-
   <ClosingCTA
     title="Not sure where you fit?"
-    text="Tell us about the problem in a few sentences. We will help you work out whether a prototype is the right next step, and what it should show."
+    text="Tell us about the problem in a few sentences. We will help you work out whether a prototype is the right next step and what it should show. Not every problem needs custom software, and if yours does not, we will say so."
     primary={contact.idea}
     secondary={contact.call}
   />

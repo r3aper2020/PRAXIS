@@ -1,36 +1,94 @@
 ---
 import Base from '../layouts/Base.astro';
 import PageHero from '../components/PageHero.astro';
-import SectionHead from '../components/SectionHead.astro';
-import MethodologyStrip from '../components/MethodologyStrip.astro';
-import ClosingCTA from '../components/ClosingCTA.astro';
-import { steps, statuses, processNotes } from '../data/steps';
+import Accordion from '../components/Accordion.astro';
+import { processSteps, notNeeded, deliverables, workspace, processFaq } from '../data/process';
 import { contact } from '../data/site';
+
+const faqLd = {
+  '@context': 'https://schema.org',
+  '@type': 'FAQPage',
+  mainEntity: processFaq.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })),
+};
 ---
 
-<Base title="How It Works" description="The Prototype Sprint process in eight steps, from first contact to a working prototype you can share. Written requirements are signed off before anything is built or charged.">
+<Base
+  title="How It Works"
+  description="From idea to working prototype in four steps: tell us your idea, approve a written scope and price, experience your prototype, and decide what comes next. No specification or commitment needed to start."
+  jsonLd={faqLd}
+>
   <PageHero
     label="How it works"
-    title="A process designed so you never pay for a surprise."
-    lede="From a few lines about your idea to a working prototype in your hands. You sign off written requirements before we build or charge anything, and every request moves through visible stages in the client portal."
-    primary={contact.idea}
-    secondary={{ label: 'See pricing', href: '/pricing' }}
+    title="From idea to experience in four simple steps."
+    lede="Bring us an idea, a business problem or an opportunity you want to explore. We’ll work with you to define the right scope, build a functional prototype, and help you make a more informed decision about what comes next."
   />
 
-  <section class="section rule">
-    <div class="wrap">
-      <SectionHead label="The Sprint, step by step" title="Eight steps. One of them is optional." />
-      <ol class="mt-14 grid gap-0">
+  <section class="rule" aria-labelledby="not-needed-h">
+    <div class="wrap flex flex-col gap-3 py-6 md:flex-row md:items-baseline md:gap-8">
+      <p id="not-needed-h" class="label-muted flex-none">You don’t need</p>
+      <ul class="flex flex-wrap gap-x-6 gap-y-2 text-sm text-white/85">
         {
-          steps.map((s, i) => (
-            <li class="group relative grid gap-4 border-t border-line py-8 md:grid-cols-[6rem_12rem_1fr] md:gap-8 lg:py-10" data-reveal>
-              <div class="num text-3xl text-accent/90 lg:text-4xl">{s.n}</div>
-              <div class="font-mono text-xs uppercase tracking-[0.14em] text-muted-2 md:pt-2">{s.time}</div>
-              <div class="max-w-2xl">
-                <h3 class="text-2xl">{s.title}</h3>
-                <p class="mt-2 text-muted">{s.text}</p>
+          notNeeded.map((n) => (
+            <li class="flex items-center gap-2">
+              <span class="text-muted-2" aria-hidden="true">–</span>
+              {n}
+            </li>
+          ))
+        }
+      </ul>
+    </div>
+  </section>
+
+  <!-- The four steps: the page's main structure -->
+  <section class="section rule pt-14 lg:pt-20" aria-label="The four steps">
+    <div class="wrap">
+      <ol class="relative">
+        {
+          processSteps.map((s, i) => (
+            <li class="relative grid gap-6 pb-16 last:pb-0 md:grid-cols-[9rem_minmax(0,1fr)] md:gap-10 lg:grid-cols-[12rem_minmax(0,1fr)] lg:pb-20" data-reveal>
+              {/* The connecting line between step numbers */}
+              {i < processSteps.length - 1 && (
+                <span class="absolute top-[8rem] bottom-6 left-[1.15rem] hidden w-px bg-gradient-to-b from-accent/60 to-line md:block lg:top-[8.5rem]" aria-hidden="true" />
+              )}
+              <div class="flex items-baseline gap-4 md:block">
+                <p class="num text-4xl leading-none text-accent lg:text-5xl">{s.n}</p>
+                <p class="font-mono text-xs uppercase tracking-[0.16em] text-muted md:mt-4">{s.label}</p>
               </div>
-              {i === steps.length - 1 && <span class="absolute inset-x-0 bottom-0 border-b border-line" />}
+              <div class="max-w-3xl">
+                <h2 class="text-3xl sm:text-4xl">{s.headline}</h2>
+                <p class="mt-4 text-lg text-muted">{s.body}</p>
+                {s.list && (
+                  <div class="mt-7">
+                    <p class="label-muted">{s.listTitle}</p>
+                    <ul class="mt-3 grid gap-x-8 border-t border-line sm:grid-cols-2">
+                      {s.list.map((item) => (
+                        <li class="flex items-start gap-3 border-b border-line py-2.5 text-sm text-white/85">
+                          <span class="mt-2 h-1 w-1 flex-none rounded-full bg-accent" aria-hidden="true" />
+                          {item}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                <div class="mt-6 grid gap-2">
+                  {s.notes.map((note) => (
+                    <p class="border-l-2 border-accent/50 pl-4 text-sm text-muted">{note}</p>
+                  ))}
+                </div>
+                {i === 0 && (
+                  <div class="mt-7 flex flex-wrap gap-3">
+                    <a href={contact.idea.href} class="btn btn-primary">{contact.idea.label}</a>
+                    <a href={contact.call.href} class="btn btn-ghost">{contact.call.label}</a>
+                  </div>
+                )}
+                {s.links && (
+                  <p class="mt-6 flex flex-wrap gap-x-6 gap-y-2 text-sm">
+                    {s.links.map((l) => (
+                      <a href={l.href} class="link">{l.label} →</a>
+                    ))}
+                  </p>
+                )}
+              </div>
             </li>
           ))
         }
@@ -38,37 +96,110 @@ import { contact } from '../data/site';
     </div>
   </section>
 
-  <section class="section rule bg-ink-2/40">
-    <div class="wrap">
-      <SectionHead
-        label="Inside the client portal"
-        title="Every request moves through ten visible statuses."
-        lede="You never have to ask where something is. Each request carries its status, estimated and actual hours, and every approval you have given."
-      />
-      <ol class="mt-12 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-        {
-          statuses.map((s, i) => (
-            <li class="card p-4" data-reveal style={`--reveal-delay:${(i % 5) * 60}ms`}>
-              <p class="num text-xs text-accent">{String(i + 1).padStart(2, '0')}</p>
-              <p class="mt-2 font-display text-base text-white">{s.name}</p>
-              <p class="mt-1 text-xs text-muted">{s.text}</p>
-            </li>
-          ))
-        }
-      </ol>
-      <div class="mt-12 grid gap-4 md:grid-cols-3">
-        {
-          processNotes.map((n, i) => (
-            <div class="border-t border-line-strong pt-5" data-reveal style={`--reveal-delay:${i * 80}ms`}>
-              <h3 class="text-lg">{n.title}</h3>
-              <p class="mt-2 text-sm text-muted">{n.text}</p>
-            </div>
-          ))
-        }
+  <!-- What a Sprint delivers -->
+  <section class="section rule bg-ink-2/40" aria-labelledby="walk-away-h">
+    <div class="wrap grid gap-10 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-16">
+      <div data-reveal>
+        <p class="label">Prototype Sprint</p>
+        <h2 id="walk-away-h" class="mt-3 text-3xl sm:text-4xl">What you walk away with</h2>
+        <p class="mt-4 text-muted">
+          A working prototype you can click through, share and decide on. It is built to answer a question, not to run in production.
+        </p>
+      </div>
+      <div class="grid gap-10 sm:grid-cols-2" data-reveal style="--reveal-delay:100ms">
+        <div>
+          <h3 class="text-lg">Every Sprint includes</h3>
+          <ul class="check-list mt-4">{deliverables.included.map((d) => <li>{d}</li>)}</ul>
+        </div>
+        <div>
+          <h3 class="text-lg">Scoped separately, when you need it</h3>
+          <ul class="mt-4 grid gap-2.5 text-[0.9rem] text-muted">
+            {deliverables.scopedSeparately.map((d) => (
+              <li class="flex gap-2.5"><span class="text-muted-2" aria-hidden="true">–</span>{d}</li>
+            ))}
+          </ul>
+          <p class="mt-4 text-sm text-muted-2">Anything beyond the approved plan is estimated first and only done once you approve it.</p>
+        </div>
       </div>
     </div>
   </section>
 
-  <MethodologyStrip />
-  <ClosingCTA />
+  <!-- The client workspace -->
+  <section class="section rule" aria-labelledby="workspace-h">
+    <div class="wrap grid gap-10 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-16">
+      <div data-reveal>
+        <p class="label">Client workspace</p>
+        <h2 id="workspace-h" class="mt-3 text-3xl sm:text-4xl">Stay connected throughout the process.</h2>
+        <p class="mt-4 text-muted">
+          Your workspace is set up when we send your plan, so there is no account to create before then. Until that point, you can simply reply to our emails.
+        </p>
+      </div>
+      <ul class="grid gap-x-8 self-start border-t border-line sm:grid-cols-2" data-reveal style="--reveal-delay:100ms">
+        {
+          workspace.map((w) => (
+            <li class="flex items-start gap-3 border-b border-line py-3 text-white/85">
+              <span class="mt-2.5 h-1 w-1 flex-none rounded-full bg-accent" aria-hidden="true" />
+              {w}
+            </li>
+          ))
+        }
+      </ul>
+    </div>
+  </section>
+
+  <!-- Partnerships -->
+  <section class="section rule bg-ink-2/40" aria-labelledby="partner-h">
+    <div class="wrap grid gap-10 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-16">
+      <div data-reveal>
+        <p class="label">Innovation partnerships</p>
+        <h2 id="partner-h" class="mt-3 text-3xl sm:text-4xl">One idea or an ongoing innovation capability.</h2>
+      </div>
+      <div class="prose-site text-[1.05rem]" data-reveal style="--reveal-delay:100ms">
+        <p>
+          A Prototype Sprint is a focused way to start. An innovation partnership turns the same four steps into a standing capability: a reserved block of
+          engineering hours each month for exploring concepts, workflows and opportunities as they come up.
+        </p>
+        <p>
+          You bring the ideas and we prioritize them together, so the most important questions get answered first. Your own engineers stay focused on
+          production commitments, and every idea ends in the same place: a working prototype and an informed decision about whether to invest further.
+        </p>
+        <p class="!mt-5 flex flex-wrap gap-x-6 gap-y-2">
+          <a href="/services#partnerships">Compare partnerships →</a>
+          <a href="/pricing">See pricing →</a>
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Questions -->
+  <section class="section rule" aria-labelledby="faq-h">
+    <div class="wrap grid gap-10 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-16">
+      <div data-reveal>
+        <p class="label">Questions</p>
+        <h2 id="faq-h" class="mt-3 text-3xl sm:text-4xl">The practical details.</h2>
+        <a href="/faq" class="link mt-6 inline-block text-sm">See all frequently asked questions →</a>
+      </div>
+      <div data-reveal style="--reveal-delay:100ms">
+        <Accordion items={processFaq} name="process-faq" />
+      </div>
+    </div>
+  </section>
+
+  <!-- Begin -->
+  <section class="section relative overflow-hidden">
+    <div class="pointer-events-none absolute inset-0 glow" aria-hidden="true"></div>
+    <div class="wrap relative">
+      <div class="mx-auto max-w-2xl text-center" data-reveal>
+        <h2 class="text-3xl sm:text-4xl lg:text-5xl">What idea have you been wanting to explore?</h2>
+        <p class="mt-5 text-lg text-muted">Tell us in a few sentences. There is no cost or commitment to start the conversation.</p>
+        <div class="mt-8 flex flex-wrap justify-center gap-3">
+          <a href={contact.idea.href} class="btn btn-primary">{contact.idea.label}</a>
+          <a href={contact.call.href} class="btn btn-ghost">{contact.call.label}</a>
+        </div>
+        <p class="mt-6 text-sm">
+          <a href="/showcase/operations-request-manager" class="link">Or try a $995 Sprint example first →</a>
+        </p>
+      </div>
+    </div>
+  </section>
 </Base>

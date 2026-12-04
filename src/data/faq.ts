@@ -60,7 +60,7 @@ export const faqGroups: FaqGroup[] = [
     items: [
       {
         q: 'How does the request process work?',
-        a: 'You describe the idea, we clarify it on a short call or in writing, then you receive written requirements in the client portal. Once you approve them, the request moves through visible statuses from queued to in development to ready for review, so you always know where it stands.',
+        a: 'You describe the idea, we clarify it on a short call or in writing, and you receive a written plan to review in your client workspace. Once you approve it, we build, and you can follow progress and message the team until the prototype is ready to try.',
       },
       {
         q: 'Who owns the prototype?',
