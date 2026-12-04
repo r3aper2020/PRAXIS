@@ -64,9 +64,33 @@
             "value": "noindex, nofollow"
           }
         ]
+      },
+      {
+        "source": "/q/**",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-store"
+          },
+          {
+            "key": "X-Robots-Tag",
+            "value": "noindex, nofollow"
+          },
+          {
+            "key": "Referrer-Policy",
+            "value": "no-referrer"
+          }
+        ]
       }
     ],
     "rewrites": [
+      {
+        "source": "/api/questionnaire",
+        "function": {
+          "functionId": "questionnaire",
+          "region": "us-central1"
+        }
+      },
       {
         "source": "/api/inquiry",
         "function": {
@@ -80,6 +104,10 @@
           "functionId": "calWebhook",
           "region": "us-central1"
         }
+      },
+      {
+        "source": "/q/**",
+        "destination": "/questionnaire.html"
       }
     ]
   },

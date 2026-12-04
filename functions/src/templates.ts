@@ -158,6 +158,7 @@ export function renderText(c: EmailContent, b: Brand): string {
   for (const t of c.paragraphs) out.push(t, '');
   if (c.signature) {
     if (c.button) out.push(`${c.button.label}: ${c.button.href}`, '');
+    if (c.link) out.push(`${c.link.label}: ${c.link.href}`, '');
     out.push(c.signature.name, c.signature.role ?? 'Praxis RPT', '');
   }
   if (c.steps) {
@@ -168,10 +169,10 @@ export function renderText(c: EmailContent, b: Brand): string {
   const rows = (c.rows ?? []).filter(([, v]) => v);
   if (rows.length) out.push(...rows.map(([k, v]) => `${k}: ${v}`), '');
   if (c.quote) out.push(c.quote.label.toUpperCase(), c.quote.text, '');
-  const trailingButton = c.button && !c.signature;
-  if (trailingButton) out.push(`${c.button!.label}: ${c.button!.href}`);
-  if (c.link) out.push(`${c.link.label}: ${c.link.href}`);
-  if (trailingButton || c.link) out.push('');
+  const trailing = !c.signature;
+  if (trailing && c.button) out.push(`${c.button.label}: ${c.button.href}`);
+  if (trailing && c.link) out.push(`${c.link.label}: ${c.link.href}`);
+  if (trailing && (c.button || c.link)) out.push('');
   out.push('--', 'Praxis RPT', TAGLINE, `${host(site)} | ${b.contactEmail}`, '', c.reason, `Privacy policy: ${site}/privacy`);
   return out.join('\n');
 }
@@ -256,7 +257,7 @@ export function alertEmail(v: InquiryEmailInput, b: Brand): { subject: string; c
 
 /** A message written by a Praxis admin to a lead, sent from the admin page. */
 export function personalEmail(
-  m: { body: string; senderName: string; preheader?: string; bookingUrl?: string | null },
+  m: { body: string; senderName: string; preheader?: string; bookingUrl?: string | null; questionnaireUrl?: string | null; linkDays?: number },
   b: Brand,
 ): EmailContent {
   const site = b.siteUrl.replace(/\/+$/, '');
@@ -269,8 +270,16 @@ export function personalEmail(
     preheader: m.preheader ?? paragraphs.join(' ').slice(0, 120),
     paragraphs,
     signature: { name: m.senderName, role: 'Praxis RPT' },
-    button: m.bookingUrl ? { label: 'Book a call', href: m.bookingUrl } : undefined,
-    reason: `You are receiving this because you contacted Praxis RPT through ${host(site)}. Reply to this email to answer.`,
+    // The questions link leads when both are present; booking becomes the secondary link.
+    button: m.questionnaireUrl
+      ? { label: 'Answer the questions', href: m.questionnaireUrl }
+      : m.bookingUrl
+        ? { label: 'Book a call', href: m.bookingUrl }
+        : undefined,
+    link: m.questionnaireUrl && m.bookingUrl ? { label: 'Rather talk it through? Book a call', href: m.bookingUrl } : undefined,
+    reason: `You are receiving this because you contacted Praxis RPT through ${host(site)}. Reply to this email to answer.${
+      m.questionnaireUrl ? ` The questions link is private to you and works for ${m.linkDays ?? 30} days.` : ''
+    }`,
   };
 }
 
@@ -303,6 +312,27 @@ export function digestEmail(items: DigestItem[], b: Brand, timeZone: string): { 
       ]),
       button: { label: 'Open the admin', href: `${site}/admin?view=clients&f=attention` },
       reason: `Sent each morning when follow-ups are due, by the admin page on ${host(site)}.`,
+    },
+  };
+}
+
+/** The alert the team receives when a client answers through the questions link. */
+export function answersReceivedEmail(
+  a: { id: string; name: string; company: string; firstName: string; answers: { question: string; answer: string }[] },
+  b: Brand,
+): { subject: string; content: EmailContent } {
+  const site = b.siteUrl.replace(/\/+$/, '');
+  const who = a.company ? `${a.name} (${a.company})` : a.name;
+  return {
+    subject: `Answers received: ${who}`,
+    content: {
+      preheader: `${a.firstName} answered ${a.answers.length} question${a.answers.length === 1 ? '' : 's'}.`,
+      eyebrow: 'Answers received',
+      heading: who,
+      paragraphs: [`${a.firstName} answered ${a.answers.length} of your pre-call questions. They are saved in the Discovery tab.`],
+      rows: a.answers.map((x) => [x.question, x.answer]),
+      button: { label: 'Open in admin', href: `${site}/admin?i=${encodeURIComponent(a.id)}&t=discovery` },
+      reason: `Sent by the questions page on ${host(site)}.`,
     },
   };
 }

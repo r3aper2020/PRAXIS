@@ -65,19 +65,58 @@ test('booking links prefill the lead and carry the inquiry id', async () => {
   assert.equal(bookingLink('', {}, 'x'), null);
 });
 
-test('regenerated questions keep answers that carry over, and never drop an answer', async () => {
+test('redrafts keep answers, your questions and your edits, with stable ids', async () => {
   const { toStored } = await import('./discovery.js');
   const previous = [
-    { id: 'q1', topic: 'Users and workflow', question: 'Who would use this?', why: '', timing: 'before' as const, answered: true, answer: 'Ops team' },
-    { id: 'q2', topic: 'Data and content', question: 'Where does the data live?', why: '', timing: 'before' as const, answered: true, answer: 'Spreadsheets' },
-    { id: 'q3', topic: 'Goals and outcomes', question: 'Unanswered one', why: '', timing: 'call' as const, answered: false, answer: '' },
+    { id: 'q_a', topic: 'Users and workflow', question: 'Who would use this?', why: '', timing: 'before' as const, answered: true, answer: 'Ops team' },
+    { id: 'q_b', topic: 'Data and content', question: 'Where does the data live?', why: '', timing: 'before' as const, answered: true, answer: 'Spreadsheets' },
+    { id: 'q_c', topic: 'Goals and outcomes', question: 'Unanswered one', why: '', timing: 'call' as const, answered: false, answer: '' },
+    { id: 'q_d', topic: 'Your questions', question: 'Do you have a logo?', why: '', timing: 'before' as const, answered: false, answer: '', source: 'you' as const },
+    { id: 'q_e', topic: 'Scope and must-haves', question: 'Reworded by us', why: '', timing: 'call' as const, answered: false, answer: '', edited: true },
+    { id: 'q_f', topic: 'Goals and outcomes', question: 'Same text again', why: '', timing: 'call' as const, answered: false, answer: '' },
   ];
   const out = toStored({ summary: '', flags: [], questions: [
     { topic: 'Users and workflow', question: 'Who would use this?', why: 'x', timing: 'before' },
     { topic: 'Scope and must-haves', question: 'What is a must-have?', why: 'y', timing: 'call' },
+    { topic: 'Goals and outcomes', question: 'Same text again', why: 'z', timing: 'call' },
   ] }, previous);
-  assert.equal(out.find((q) => q.question === 'Who would use this?')?.answer, 'Ops team');
-  assert.equal(out.find((q) => q.question === 'Where does the data live?')?.answer, 'Spreadsheets');
-  assert.equal(out.some((q) => q.question === 'Unanswered one'), false);
+  const find = (t: string) => out.find((q) => q.question === t);
+  assert.equal(find('Who would use this?')?.answer, 'Ops team');
+  assert.equal(find('Who would use this?')?.id, 'q_a');
+  assert.equal(find('Where does the data live?')?.answer, 'Spreadsheets');
+  assert.ok(find('Do you have a logo?'));
+  assert.ok(find('Reworded by us'));
+  assert.equal(find('Unanswered one'), undefined);
+  assert.equal(find('Same text again')?.id, 'q_f');
+  assert.equal(out.filter((q) => q.question === 'Who would use this?').length, 1);
   assert.equal(new Set(out.map((q) => q.id)).size, out.length);
+});
+
+test('clients only see unanswered pre-call questions (and their own answers)', async () => {
+  const { visibleTo } = await import('./questionnaire.js');
+  const qs = [
+    { id: 'a', topic: '', question: 'A', why: '', timing: 'before' as const, answered: false, answer: '' },
+    { id: 'b', topic: '', question: 'B', why: '', timing: 'before' as const, answered: true, answer: 'x', answeredBy: 'admin' as const },
+    { id: 'c', topic: '', question: 'C', why: '', timing: 'before' as const, answered: true, answer: 'y', answeredBy: 'client' as const },
+    { id: 'd', topic: '', question: 'D', why: '', timing: 'call' as const, answered: false, answer: '' },
+  ];
+  assert.deepEqual(visibleTo(qs).map((q) => q.id), ['a', 'c']);
+});
+
+test('questions links run out after their time, and old links without a date stay open', async () => {
+  const { linkExpired } = await import('./questionnaire.js');
+  const { Timestamp } = await import('firebase-admin/firestore');
+  const now = Date.UTC(2026, 11, 4);
+  assert.equal(linkExpired(undefined, now), false);
+  assert.equal(linkExpired(Timestamp.fromMillis(now + 1000), now), false);
+  assert.equal(linkExpired(Timestamp.fromMillis(now - 1000), now), true);
+});
+
+test('the questions button leads, booking becomes the secondary link', () => {
+  const c = personalEmail({ body: 'Hi', senderName: 'M', questionnaireUrl: 'https://praxis-rpt.com/q/abc', bookingUrl: 'https://cal.com/x' }, brand);
+  assert.equal(c.button?.label, 'Answer the questions');
+  assert.equal(c.link?.href, 'https://cal.com/x');
+  assert.match(c.reason ?? '', /works for 30 days/);
+  const html = renderHtml(c, brand);
+  assert.ok(html.indexOf('Answer the questions') < html.indexOf('Book a call') && html.indexOf('Book a call') < html.indexOf('>M<'));
 });

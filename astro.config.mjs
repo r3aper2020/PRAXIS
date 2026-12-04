@@ -23,7 +23,7 @@ export default defineConfig({
   integrations: [
     react(),
     sitemap({
-      filter: (page) => !/\/(portal|team|p|demo|admin)(\/|$)/.test(page) && !/\/404$/.test(page),
+      filter: (page) => !/\/(portal|team|p|q|demo|admin|questionnaire)(\/|$)/.test(page) && !/\/404$/.test(page),
     }),
   ],
   vite: {

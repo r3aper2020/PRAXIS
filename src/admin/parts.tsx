@@ -525,6 +525,13 @@ export function FollowUp({ inquiry: i, by }: { inquiry: Inquiry; by: string }) {
 
 /* ------------------------------------------------------------ Composer */
 
+/** A prefilled email: subject, message, and whether to add the "Answer the questions" button. */
+export interface EmailPreset {
+  subject: string;
+  body: string;
+  includeQuestionnaire?: boolean;
+}
+
 export function Composer({
   inquiry: i,
   profile,
@@ -539,7 +546,7 @@ export function Composer({
   onClose: () => void;
   onSent: () => void;
   /** A prefilled subject and message (e.g. the pre-call discovery questions). */
-  preset?: { subject: string; body: string } | null;
+  preset?: EmailPreset | null;
 }) {
   const first = i.name.split(/\s+/)[0];
   const [subject, setSubject] = useState(preset?.subject ?? (i.intent === 'call' ? 'Your discovery call with Praxis RPT' : 'Your idea'));
@@ -552,7 +559,11 @@ export function Composer({
   // ticked by default for call requests that have not booked yet.
   const hasUpcomingCall = i.booking?.status === 'booked' && !!i.booking.startTime && i.booking.startTime.toMillis() > Date.now();
   const canOfferBooking = Boolean(import.meta.env.PUBLIC_CAL_LINK) && !hasUpcomingCall;
-  const [includeBooking, setIncludeBooking] = useState(canOfferBooking && i.intent === 'call');
+  const [includeBooking, setIncludeBooking] = useState(canOfferBooking && i.intent === 'call' && !preset?.includeQuestionnaire);
+  // "Answer the questions" button: offered while there are pre-call questions the team has not answered.
+  const openBefore = (i.discovery?.questions ?? []).filter((q) => q.timing === 'before' && !(q.answered && q.answeredBy !== 'client')).length;
+  const canOfferQuestions = openBefore > 0;
+  const [includeQuestionnaire, setIncludeQuestionnaire] = useState(canOfferQuestions && !!preset?.includeQuestionnaire);
 
   const saveName = async () => {
     const clean = name.trim().slice(0, 80);
@@ -578,7 +589,7 @@ export function Composer({
     setSending(true);
     setError(null);
     try {
-      await httpsCallable(firebase().functions, 'sendLeadEmail')({ inquiryId: i.id, subject: subject.trim(), body: body.trim(), includeBooking: canOfferBooking && includeBooking });
+      await httpsCallable(firebase().functions, 'sendLeadEmail')({ inquiryId: i.id, subject: subject.trim(), body: body.trim(), includeBooking: canOfferBooking && includeBooking, includeQuestionnaire: canOfferQuestions && includeQuestionnaire });
       onSent();
     } catch (e) {
       setError(errorMessage(e, 'The email could not be sent.'));
@@ -610,6 +621,17 @@ export function Composer({
           if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) send();
         }}
       />
+      {canOfferQuestions && (
+        <label className="mt-3 flex cursor-pointer items-start gap-3 rounded-lg border border-line bg-white/[0.02] p-3">
+          <input type="checkbox" className="mt-0.5 h-4 w-4 flex-none accent-[#3b7bff]" checked={includeQuestionnaire} onChange={(e) => setIncludeQuestionnaire(e.target.checked)} />
+          <span className="text-sm">
+            <span className="text-white/90">Add an "Answer the questions" button</span>
+            <span className="mt-0.5 block text-xs text-muted-2">
+              Opens a private page with {first}'s {openBefore} open pre-call question{openBefore === 1 ? '' : 's'}. Their answers land on the Discovery tab, and you get an email.
+            </span>
+          </span>
+        </label>
+      )}
       {canOfferBooking && (
         <label className="mt-3 flex cursor-pointer items-start gap-3 rounded-lg border border-line bg-white/[0.02] p-3">
           <input type="checkbox" className="mt-0.5 h-4 w-4 flex-none accent-[#3b7bff]" checked={includeBooking} onChange={(e) => setIncludeBooking(e.target.checked)} />

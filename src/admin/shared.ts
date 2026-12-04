@@ -48,6 +48,8 @@ export interface Inquiry {
   lastEmailAt?: Timestamp | null;
   emails?: { confirmation?: boolean; alert?: boolean };
   discovery?: Discovery;
+  /** The client's questions link (functions/src/questionnaire.ts), once created. */
+  questionnaire?: { token: string; createdAt?: Timestamp | null; expiresAt?: Timestamp | null; sentAt?: Timestamp | null; submittedAt?: Timestamp | null; answers?: number };
 }
 
 /** Discovery questions drafted by Claude (functions/src/discovery.ts). */
@@ -59,6 +61,12 @@ export interface DiscoveryQuestion {
   timing: 'before' | 'call';
   answered: boolean;
   answer: string;
+  /** 'you' for questions an admin added. */
+  source?: 'claude' | 'you';
+  /** An admin changed Claude's wording or timing (kept when Claude drafts again). */
+  edited?: boolean;
+  /** Where the answer came from: typed by an admin, the client's questions link, or matched from their email. */
+  answeredBy?: 'admin' | 'client' | 'email';
 }
 export interface Discovery {
   status: 'drafting' | 'ready' | 'failed';
@@ -71,7 +79,7 @@ export interface Discovery {
 }
 export interface Activity {
   id: string;
-  type: 'created' | 'status' | 'booking' | 'note' | 'email' | 'followup' | 'discovery';
+  type: 'created' | 'status' | 'booking' | 'note' | 'email' | 'followup' | 'discovery' | 'answers';
   text: string;
   by: string;
   at: Timestamp | null;
@@ -208,6 +216,10 @@ export function agoDate(d: Date | null): string {
   const days = Math.round(hours / 24);
   return days < 7 ? `${days}d ago` : shortDate.format(d);
 }
+
+/** A new question id, like the ones the server makes (functions/src/discovery.ts). */
+export const newQuestionId = () =>
+  `q_${Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => b.toString(16).padStart(2, '0')).join('')}`;
 
 /** A server error's message without the " [400]"-style status the Firebase library appends. */
 export const errorMessage = (e: unknown, fallback: string) =>

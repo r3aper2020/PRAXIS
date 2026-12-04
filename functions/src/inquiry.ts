@@ -6,46 +6,22 @@
  *   400 { status: 'error', message, fieldErrors }
  *   403 / 405 / 413 / 429 / 500 { status: 'error', message }
  */
-import { createHash } from 'node:crypto';
 import { onRequest } from 'firebase-functions/https';
 import * as logger from 'firebase-functions/logger';
 import { FieldValue } from 'firebase-admin/firestore';
 import { parseInquiry, firstName, type InquiryInput } from './validate.js';
 import { sendMail } from './email.js';
 import { alertEmail, renderHtml, renderText, visitorEmail } from './templates.js';
-import { ALERT_EMAILS, ALLOWED_ORIGINS, CONTACT_EMAIL, EMAIL_FROM, RESEND_API_KEY, SITE_URL, emulated } from './config.js';
-import { activity, alertRecipients, firestore, inquiries } from './store.js';
+import { ALERT_EMAILS, CONTACT_EMAIL, EMAIL_FROM, RESEND_API_KEY, SITE_URL } from './config.js';
+import { activity, alertRecipients, inquiries } from './store.js';
+import { originAllowed, withinRateLimit } from './guard.js';
 
-const RATE_LIMIT = { max: 5, windowMs: 60 * 60 * 1000 };
 const MAX_BODY = 16 * 1024;
 
 /** "operations-request-manager" → "Operations Request Manager". */
 const label = (slug: string) => slug.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 
-function originAllowed(origin: string | undefined): boolean {
-  if (!origin) return false;
-  const allowed = ALLOWED_ORIGINS.value().split(',').map((o) => o.trim()).filter(Boolean);
-  if (allowed.includes(origin)) return true;
-  return emulated && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
-}
 
-/** At most RATE_LIMIT.max inquiries an hour from one address. Only a hash of the address is stored. */
-async function withinRateLimit(ip: string): Promise<boolean> {
-  const key = createHash('sha256').update(`praxis:${ip}`).digest('hex').slice(0, 40);
-  const ref = firestore().collection('rateLimits').doc(key);
-  return firestore().runTransaction(async (tx) => {
-    const snap = await tx.get(ref);
-    const now = Date.now();
-    const d = snap.data() as { count: number; windowStart: number } | undefined;
-    if (!d || now - d.windowStart > RATE_LIMIT.windowMs) {
-      tx.set(ref, { count: 1, windowStart: now, expiresAt: new Date(now + RATE_LIMIT.windowMs) });
-      return true;
-    }
-    if (d.count >= RATE_LIMIT.max) return false;
-    tx.update(ref, { count: d.count + 1 });
-    return true;
-  });
-}
 
 /** The ?interest= values the site's links use (see src/data/plans.ts). */
 const INTERESTS: Record<string, string> = {

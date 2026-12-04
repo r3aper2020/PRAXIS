@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
-import { doc, serverTimestamp, updateDoc } from 'firebase/firestore';
+import { addDoc, collection, doc, serverTimestamp, updateDoc } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import { firebase } from '../lib/firebase';
-import { errorMessage, fmt, type DiscoveryQuestion, type Inquiry } from './shared';
+import type { EmailPreset } from './parts';
+import { dayLabel, errorMessage, fmt, newQuestionId, type DiscoveryQuestion, type Inquiry } from './shared';
 
 const TOPIC_ORDER = [
   'Goals and outcomes',
@@ -12,6 +13,7 @@ const TOPIC_ORDER = [
   'Integrations and constraints',
   'Success and next steps',
   'Timeline, budget and decisions',
+  'Your questions',
 ];
 const topicRank = (t: string) => {
   const n = TOPIC_ORDER.indexOf(t);
@@ -22,20 +24,29 @@ const topicRank = (t: string) => {
  * The Discovery tab: Claude's read of the request, then the questions in two
  * sections that match how they are used: "Before the call" (emailed to the
  * client after review) and "On the call" (talked through, copied as notes).
- * Tick questions off and record answers as you learn them.
+ * Tick questions off and record answers as you learn them; edit, add or
+ * remove questions; send the client a private link to answer the pre-call
+ * ones, or paste their email reply and let Claude match it to the questions.
  */
 export default function Discovery({
   inquiry: i,
+  by,
   onEmail,
 }: {
   inquiry: Inquiry;
-  onEmail: (preset: { subject: string; body: string }) => void;
+  /** The signed-in admin's email, for notes. */
+  by: string;
+  onEmail: (preset: EmailPreset) => void;
 }) {
   const d = i.discovery;
   const [hideAnswered, setHideAnswered] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<'notes' | 'link' | null>(null);
+  const [pasting, setPasting] = useState(false);
+  const [flash, setFlash] = useState<string | null>(null);
+  /** Shown when the browser will not let us copy the link. */
+  const [shownLink, setShownLink] = useState<string | null>(null);
   const questions = d?.questions ?? [];
   const first = i.name.split(/\s+/)[0];
   const drafting = busy || d?.status === 'drafting';
@@ -52,6 +63,13 @@ export default function Discovery({
     }
   };
   const update = (id: string, change: Partial<DiscoveryQuestion>) => save(questions.map((q) => (q.id === id ? { ...q, ...change } : q)));
+  const remove = (id: string) => save(questions.filter((q) => q.id !== id));
+  const add = (timing: DiscoveryQuestion['timing'], question: string) =>
+    save([...questions, { id: newQuestionId(), topic: 'Your questions', question, why: '', timing, answered: false, answer: '', source: 'you' }]);
+  const notify = (text: string) => {
+    setFlash(text);
+    setTimeout(() => setFlash(null), 4000);
+  };
 
   const regenerate = async () => {
     setBusy(true);
@@ -65,20 +83,22 @@ export default function Discovery({
     }
   };
 
-  const emailBefore = () => {
-    const list = before.filter((q) => !q.answered);
+  const emailBefore = () =>
     onEmail({
       subject: 'A few questions before we talk',
       body: [
         `Hi ${first},`,
         '',
-        'Thanks again for getting in touch. To make the most of our conversation, could you answer a few quick questions beforehand? Short answers are perfect, and skip anything you are not sure about.',
-        '',
-        list.map((q, n) => `${n + 1}. ${q.question}`).join('\n'),
+        "Thanks again for getting in touch. To make the most of our conversation, could you answer a few quick questions beforehand? The button below opens them on a private page. Short answers are perfect, and skip anything you're not sure about.",
         '',
         'Thanks!',
       ].join('\n'),
+      includeQuestionnaire: true,
     });
+
+  const flashCopied = (what: 'notes' | 'link') => {
+    setCopied(what);
+    setTimeout(() => setCopied(null), 2500);
   };
 
   const copyCallNotes = async () => {
@@ -86,10 +106,28 @@ export default function Discovery({
     const text = [`Discovery call: ${i.name}${i.company ? `, ${i.company}` : ''}`, '', ...open.map((q) => `- ${q.question}\n  `)].join('\n');
     try {
       await navigator.clipboard.writeText(text);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2500);
+      flashCopied('notes');
     } catch {
       setProblem('Could not copy. Your browser blocked the clipboard.');
+    }
+  };
+
+  // Always asks the server: copying restarts the link's 30 days.
+  const copyLink = async () => {
+    setProblem(null);
+    let url: string;
+    try {
+      url = ((await httpsCallable(firebase().functions, 'questionnaireLink')({ inquiryId: i.id })).data as { url: string }).url;
+    } catch (e) {
+      setProblem(errorMessage(e, 'Could not get the link. Please try again.'));
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      setShownLink(null);
+      flashCopied('link');
+    } catch {
+      setShownLink(url);
     }
   };
 
@@ -162,6 +200,11 @@ export default function Discovery({
       </section>
 
       {problem && <p className="-mt-3 text-sm text-red-300" role="alert">{problem}</p>}
+      {flash && (
+        <p className="-mt-3 rounded-lg border border-emerald-400/30 bg-emerald-400/10 px-3 py-2 text-sm text-emerald-100" role="status">
+          {flash}
+        </p>
+      )}
 
       {/* Progress */}
       <div className="grid gap-3 sm:grid-cols-2">
@@ -169,38 +212,66 @@ export default function Discovery({
         <Meter label="On the call" list={onCall} target="call-h" />
       </div>
 
-      <label className="-mb-3 flex cursor-pointer items-center gap-2 justify-self-end text-sm text-muted">
-        <input type="checkbox" className="h-4 w-4 accent-[#3b7bff]" checked={hideAnswered} onChange={(e) => setHideAnswered(e.target.checked)} />
-        Hide answered
-      </label>
+      {pasting ? (
+        <ReplyMatcher
+          inquiry={i}
+          questions={questions}
+          by={by}
+          onSave={save}
+          onClose={(saved) => {
+            setPasting(false);
+            if (saved) notify(saved);
+          }}
+        />
+      ) : (
+        <div className="-my-2 flex flex-wrap items-center gap-x-5 gap-y-2">
+          <button type="button" className="flex items-center gap-2 text-sm text-accent hover:text-accent-hover" onClick={() => setPasting(true)}>
+            <Spark className="h-4 w-4" />
+            Paste {first}'s email reply
+          </button>
+          <label className="ml-auto flex cursor-pointer items-center gap-2 text-sm text-muted">
+            <input type="checkbox" className="h-4 w-4 accent-[#3b7bff]" checked={hideAnswered} onChange={(e) => setHideAnswered(e.target.checked)} />
+            Hide answered
+          </label>
+        </div>
+      )}
 
       <Section
         id="before-h"
+        timing="before"
         title="Before the call"
-        subtitle={`Quick questions ${first} can answer by email.`}
+        subtitle={`Quick questions ${first} can answer ahead of time.`}
+        first={first}
         list={before}
         hideAnswered={hideAnswered}
         onUpdate={update}
+        onRemove={remove}
+        onAdd={add}
         action={
           before.some((q) => !q.answered) ? (
             <button type="button" className="btn btn-ghost btn-sm" onClick={emailBefore}>
-              Email {before.filter((q) => !q.answered).length === 1 ? 'this' : 'these'} to {first}
+              Email {before.filter((q) => !q.answered).length === 1 ? 'it' : 'them'} to {first}
             </button>
           ) : null
         }
+        status={<LinkStatus inquiry={i} first={first} copied={copied === 'link'} onCopy={copyLink} shownLink={shownLink} />}
       />
 
       <Section
         id="call-h"
+        timing="call"
         title="On the call"
         subtitle="Talk these through on the discovery call."
+        first={first}
         list={onCall}
         hideAnswered={hideAnswered}
         onUpdate={update}
+        onRemove={remove}
+        onAdd={add}
         action={
           onCall.some((q) => !q.answered) ? (
             <button type="button" className="btn btn-ghost btn-sm" onClick={copyCallNotes}>
-              {copied ? 'Copied' : 'Copy as call notes'}
+              {copied === 'notes' ? 'Copied' : 'Copy as call notes'}
             </button>
           ) : null
         }
@@ -234,37 +305,59 @@ function Meter({ label, list, target }: { label: string; list: DiscoveryQuestion
   );
 }
 
+type Timing = DiscoveryQuestion['timing'];
+
 function Section({
   id,
+  timing,
   title,
   subtitle,
+  first,
   list,
   hideAnswered,
   onUpdate,
+  onRemove,
+  onAdd,
   action,
+  status,
 }: {
   id: string;
+  timing: Timing;
   title: string;
   subtitle: string;
+  first: string;
   list: DiscoveryQuestion[];
   hideAnswered: boolean;
   onUpdate: (id: string, change: Partial<DiscoveryQuestion>) => void;
+  onRemove: (id: string) => void;
+  onAdd: (timing: Timing, question: string) => void;
   action: React.ReactNode;
+  status?: React.ReactNode;
 }) {
+  const [adding, setAdding] = useState(false);
+  const [draft, setDraft] = useState('');
   const shown = hideAnswered ? list.filter((q) => !q.answered) : list;
   const groups = [...shown.reduce((m, q) => m.set(q.topic, [...(m.get(q.topic) ?? []), q]), new Map<string, DiscoveryQuestion[]>())].sort(
     (a, b) => topicRank(a[0]) - topicRank(b[0]),
   );
+  const addIt = () => {
+    const text = draft.trim();
+    if (!text) return;
+    onAdd(timing, text);
+    setDraft('');
+    setAdding(false);
+  };
   return (
     <section aria-labelledby={id} className="scroll-mt-4">
       <div className="flex flex-wrap items-end gap-x-4 gap-y-2 border-b border-line pb-3">
-        <div className="min-w-0 flex-1">
+        <div className="min-w-[14rem] flex-1">
           <h2 id={id} className="text-base text-white">{title}</h2>
           <p className="text-sm text-muted">{subtitle}</p>
         </div>
         {action}
       </div>
-      {list.length === 0 && <p className="mt-3 text-sm text-muted-2">None for this request.</p>}
+      {status}
+      {list.length === 0 && <p className="mt-3 text-sm text-muted-2">None yet.</p>}
       {list.length > 0 && shown.length === 0 && <p className="mt-3 text-sm text-emerald-300/90">All answered.</p>}
       <div className="mt-2 grid gap-4">
         {groups.map(([topic, qs]) => (
@@ -272,25 +365,119 @@ function Section({
             <h3 className="mt-2 text-[0.7rem] font-medium uppercase tracking-wider text-muted-2">{topic}</h3>
             <ul className="mt-1">
               {qs.map((q) => (
-                <QuestionRow key={q.id} q={q} onUpdate={onUpdate} />
+                <QuestionRow key={q.id} q={q} first={first} onUpdate={onUpdate} onRemove={onRemove} />
               ))}
             </ul>
           </div>
         ))}
       </div>
+      {adding ? (
+        <div className="mt-3 rounded-lg border border-line p-3">
+          <label htmlFor={`add-${timing}`} className="text-sm text-muted">Your question</label>
+          <textarea
+            id={`add-${timing}`}
+            className="input mt-1 min-h-[3.5rem]"
+            rows={2}
+            maxLength={500}
+            autoFocus
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                addIt();
+              }
+              if (e.key === 'Escape') setAdding(false);
+            }}
+          />
+          <div className="mt-2 flex gap-2">
+            <button type="button" className="btn btn-primary btn-sm" onClick={addIt} disabled={!draft.trim()}>
+              Add question
+            </button>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setAdding(false)}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      ) : (
+        <button type="button" className="mt-2 px-1 text-sm text-accent/90 hover:text-accent" onClick={() => setAdding(true)}>
+          + Add a question
+        </button>
+      )}
     </section>
   );
 }
 
-function QuestionRow({ q, onUpdate }: { q: DiscoveryQuestion; onUpdate: (id: string, change: Partial<DiscoveryQuestion>) => void }) {
-  const [editing, setEditing] = useState(false);
-  const [text, setText] = useState(q.answer);
+/** Where the client's questions link stands: not sent, sent, or answered. */
+function LinkStatus({
+  inquiry: i,
+  first,
+  copied,
+  onCopy,
+  shownLink,
+}: {
+  inquiry: Inquiry;
+  first: string;
+  copied: boolean;
+  onCopy: () => void;
+  shownLink: string | null;
+}) {
+  const q = i.questionnaire;
+  const day = (t: { toDate(): Date } | null | undefined) => (t ? dayLabel.format(t.toDate()) : '');
+  const expired = !!q?.expiresAt && q.expiresAt.toMillis() <= Date.now();
+  const lasts = q?.expiresAt && !expired ? ` The link works until ${day(q.expiresAt)}.` : '';
+  const text = expired
+    ? `The questions link expired ${day(q!.expiresAt)}. Email or copy it again to reopen it for 30 days.`
+    : q?.submittedAt
+      ? `${first} answered ${q.answers ?? 'some'} question${q.answers === 1 ? '' : 's'} through the questions link on ${day(q.submittedAt)}.${lasts}`
+      : q?.sentAt
+        ? `Questions link sent ${day(q.sentAt)}. No answers yet.${lasts}`
+        : `${first} can answer these on a private page that works for 30 days. Email them, or copy the link.`;
+  return (
+    <div className={`mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg px-3 py-2 text-sm ${expired ? 'bg-amber-400/[0.08] text-amber-100/90' : q?.submittedAt ? 'bg-emerald-400/[0.07] text-emerald-100/90' : 'bg-white/[0.03] text-muted'}`}>
+      <span className="min-w-0 flex-1">{text}</span>
+      <button type="button" className="flex-none text-sm text-accent hover:text-accent-hover" onClick={onCopy}>
+        {copied ? 'Link copied' : 'Copy link'}
+      </button>
+      {shownLink && (
+        <label className="block w-full pt-1 text-xs text-muted">
+          Your browser blocked copying. Select the link and copy it:
+          <input className="input mt-1 h-9 py-0 font-mono text-xs" readOnly value={shownLink} onFocus={(e) => e.currentTarget.select()} autoFocus />
+        </label>
+      )}
+    </div>
+  );
+}
 
-  const commit = () => {
-    setEditing(false);
+function QuestionRow({
+  q,
+  first,
+  onUpdate,
+  onRemove,
+}: {
+  q: DiscoveryQuestion;
+  first: string;
+  onUpdate: (id: string, change: Partial<DiscoveryQuestion>) => void;
+  onRemove: (id: string) => void;
+}) {
+  const [mode, setMode] = useState<'view' | 'answer' | 'edit' | 'remove'>('view');
+  const [text, setText] = useState(q.answer);
+  const [wording, setWording] = useState(q.question);
+  const [timing, setTiming] = useState<Timing>(q.timing);
+
+  const commitAnswer = () => {
+    setMode('view');
     const value = text.trim();
-    if (value !== q.answer) onUpdate(q.id, { answer: value, answered: value ? true : q.answered });
+    if (value !== q.answer) onUpdate(q.id, value ? { answer: value, answered: true, answeredBy: 'admin' } : { answer: '' });
   };
+  const commitEdit = () => {
+    const value = wording.trim();
+    if (!value) return;
+    setMode('view');
+    if (value !== q.question || timing !== q.timing) onUpdate(q.id, { question: value, timing, edited: q.source !== 'you' });
+  };
+  const source =
+    q.answeredBy === 'client' ? `From ${first}, through the questions link` : q.answeredBy === 'email' ? `From ${first}'s email` : null;
 
   return (
     <li className="group flex gap-3 rounded-lg px-1 py-2.5 hover:bg-white/[0.02]">
@@ -309,46 +496,299 @@ function QuestionRow({ q, onUpdate }: { q: DiscoveryQuestion; onUpdate: (id: str
         )}
       </button>
       <div className="min-w-0 flex-1">
-        <p className={`text-[0.95rem] leading-snug ${q.answered ? 'text-white/60' : 'text-white/90'}`}>{q.question}</p>
-        {q.why && <p className="mt-0.5 text-xs text-muted-2">{q.why}</p>}
+        {mode === 'edit' ? (
+          <div>
+            <textarea
+              className="input min-h-[3.5rem]"
+              rows={2}
+              maxLength={500}
+              autoFocus
+              aria-label="Question"
+              value={wording}
+              onChange={(e) => setWording(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                  e.preventDefault();
+                  commitEdit();
+                }
+                if (e.key === 'Escape') setMode('view');
+              }}
+            />
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <div className="inline-flex rounded-lg border border-line p-0.5 text-xs" role="group" aria-label="When to ask">
+                {(['before', 'call'] as const).map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    aria-pressed={timing === t}
+                    onClick={() => setTiming(t)}
+                    className={`rounded-md px-2.5 py-1 ${timing === t ? 'bg-white/10 text-white' : 'text-muted hover:text-white'}`}
+                  >
+                    {t === 'before' ? 'Before the call' : 'On the call'}
+                  </button>
+                ))}
+              </div>
+              <button type="button" className="btn btn-primary btn-sm" onClick={commitEdit} disabled={!wording.trim()}>
+                Save
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => {
+                  setWording(q.question);
+                  setTiming(q.timing);
+                  setMode('view');
+                }}
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="flex items-start gap-3">
+            <p className={`min-w-0 flex-1 text-[0.95rem] leading-snug ${q.answered ? 'text-white/60' : 'text-white/90'}`}>
+              {q.question}
+              {q.source === 'you' && <span className="ml-2 align-middle text-[0.65rem] uppercase tracking-wider text-muted-2">Yours</span>}
+              {q.edited && <span className="ml-2 align-middle text-[0.65rem] uppercase tracking-wider text-muted-2">Edited</span>}
+            </p>
+            {mode === 'remove' ? (
+              <span className="flex flex-none items-center gap-2 text-xs">
+                <span className="text-muted">Remove?</span>
+                <button type="button" className="text-red-300 hover:text-red-200" onClick={() => onRemove(q.id)}>
+                  Remove
+                </button>
+                <button type="button" className="text-muted hover:text-white" onClick={() => setMode('view')}>
+                  Keep
+                </button>
+              </span>
+            ) : (
+              <span className="flex flex-none gap-3 text-xs text-muted-2 transition-opacity md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100">
+                <button type="button" className="hover:text-white" onClick={() => setMode('edit')}>
+                  Edit
+                </button>
+                <button type="button" className="hover:text-red-300" onClick={() => setMode('remove')}>
+                  Remove
+                </button>
+              </span>
+            )}
+          </div>
+        )}
+        {q.why && mode !== 'edit' && <p className="mt-0.5 text-xs text-muted-2">{q.why}</p>}
 
-        {editing ? (
+        {mode === 'answer' ? (
           <div className="mt-2">
             <textarea
               className="input min-h-[4.5rem]"
               rows={2}
-              maxLength={2000}
+              maxLength={3000}
               autoFocus
               placeholder="What they said"
               value={text}
               onChange={(e) => setText(e.target.value)}
-              onBlur={commit}
+              onBlur={commitAnswer}
               onKeyDown={(e) => {
-                if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) commit();
+                if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) commitAnswer();
                 if (e.key === 'Escape') {
                   setText(q.answer);
-                  setEditing(false);
+                  setMode('view');
                 }
               }}
             />
             <p className="mt-1 text-[0.7rem] text-muted-2">Saves when you click away. Esc to cancel.</p>
           </div>
         ) : q.answer ? (
-          <button
-            type="button"
-            onClick={() => setEditing(true)}
-            className="mt-2 block w-full whitespace-pre-wrap border-l-2 border-emerald-400/60 bg-emerald-400/[0.05] py-1.5 pl-3 pr-2 text-left text-sm text-white/85 hover:bg-emerald-400/[0.09]"
-            title="Edit answer"
-          >
-            {q.answer}
-          </button>
+          <div className="mt-2">
+            <button
+              type="button"
+              onClick={() => {
+                setText(q.answer);
+                setMode('answer');
+              }}
+              className="block w-full whitespace-pre-wrap border-l-2 border-emerald-400/60 bg-emerald-400/[0.05] py-1.5 pl-3 pr-2 text-left text-sm text-white/85 hover:bg-emerald-400/[0.09]"
+              title="Edit answer"
+            >
+              {q.answer}
+            </button>
+            {source && <p className="mt-1 text-[0.7rem] text-emerald-300/70">{source}</p>}
+          </div>
         ) : (
-          <button type="button" className="mt-1 text-xs text-accent/80 hover:text-accent" onClick={() => setEditing(true)}>
-            + Add their answer
-          </button>
+          mode !== 'edit' && (
+            <button type="button" className="mt-1 text-xs text-accent/80 hover:text-accent" onClick={() => setMode('answer')}>
+              + Add their answer
+            </button>
+          )
         )}
       </div>
     </li>
+  );
+}
+
+/**
+ * "Paste their email reply": Claude matches the reply to the questions
+ * (extractAnswers, which saves nothing); you review, edit and save.
+ */
+function ReplyMatcher({
+  inquiry: i,
+  questions,
+  by,
+  onSave,
+  onClose,
+}: {
+  inquiry: Inquiry;
+  questions: DiscoveryQuestion[];
+  by: string;
+  onSave: (next: DiscoveryQuestion[]) => Promise<void>;
+  onClose: (savedMessage?: string) => void;
+}) {
+  const first = i.name.split(/\s+/)[0];
+  const [text, setText] = useState('');
+  const [phase, setPhase] = useState<'input' | 'matching' | 'review' | 'saving'>('input');
+  const [found, setFound] = useState<{ questionId: string; answer: string; include: boolean }[]>([]);
+  const [other, setOther] = useState('');
+  const [keepOther, setKeepOther] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const byId = useMemo(() => new Map(questions.map((q) => [q.id, q])), [questions]);
+
+  const match = async () => {
+    setPhase('matching');
+    setError(null);
+    try {
+      const res = await httpsCallable(firebase().functions, 'extractAnswers', { timeout: 150_000 })({ inquiryId: i.id, text });
+      const data = res.data as { answers: { questionId: string; answer: string }[]; other: string };
+      setFound(data.answers.map((a) => ({ ...a, include: true })));
+      setOther(data.other);
+      setPhase('review');
+    } catch (e) {
+      setError(errorMessage(e, 'Claude could not match this reply. Please try again.'));
+      setPhase('input');
+    }
+  };
+
+  const saveAll = async () => {
+    const chosen = new Map(found.filter((f) => f.include && f.answer.trim()).map((f) => [f.questionId, f.answer.trim()]));
+    setPhase('saving');
+    setError(null);
+    try {
+      if (chosen.size) {
+        await onSave(questions.map((q) => (chosen.has(q.id) ? { ...q, answer: chosen.get(q.id)!, answered: true, answeredBy: 'email' as const } : q)));
+      }
+      if (keepOther && other.trim()) {
+        await addDoc(collection(doc(firebase().db, 'inquiries', i.id), 'activity'), {
+          type: 'note',
+          text: `From ${first}'s email: ${other.trim()}`,
+          by,
+          at: serverTimestamp(),
+        });
+      }
+      onClose(
+        chosen.size
+          ? `Saved ${chosen.size} answer${chosen.size === 1 ? '' : 's'} from ${first}'s email.`
+          : keepOther && other.trim()
+            ? 'Saved the rest of their reply as a note.'
+            : undefined,
+      );
+    } catch {
+      setError('Could not save. Please try again.');
+      setPhase('review');
+    }
+  };
+
+  const chosenCount = found.filter((f) => f.include && f.answer.trim()).length;
+
+  return (
+    <section className="rounded-xl border border-accent/30 bg-accent/[0.04] p-4 sm:p-5" aria-labelledby="paste-h">
+      <div className="flex items-center justify-between gap-3">
+        <h2 id="paste-h" className="flex items-center gap-2 text-base text-white">
+          <Spark className="h-4 w-4 text-emerald-300" />
+          {phase === 'review' || phase === 'saving' ? 'Check the answers Claude found' : `Paste ${first}'s email reply`}
+        </h2>
+        <button type="button" className="text-sm text-muted hover:text-white" onClick={() => onClose()}>
+          Cancel
+        </button>
+      </div>
+
+      {(phase === 'input' || phase === 'matching') && (
+        <>
+          <p className="mt-1 text-sm text-muted">Claude matches each part of the reply to your questions. Nothing is saved until you check it.</p>
+          <textarea
+            className="input mt-3 min-h-[10rem]"
+            rows={8}
+            maxLength={20000}
+            autoFocus
+            aria-label={`${first}'s reply`}
+            placeholder="Paste the whole reply here"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            disabled={phase === 'matching'}
+          />
+          <div className="mt-3 flex flex-wrap items-center gap-3">
+            <button type="button" className="btn btn-primary btn-sm" onClick={match} disabled={text.trim().length < 5 || phase === 'matching'} aria-busy={phase === 'matching'}>
+              {phase === 'matching' ? 'Matching…' : 'Match to questions'}
+            </button>
+            {phase === 'matching' && <span className="text-xs text-muted-2">This takes a few seconds.</span>}
+          </div>
+        </>
+      )}
+
+      {(phase === 'review' || phase === 'saving') && (
+        <>
+          {found.length === 0 ? (
+            <p className="mt-2 text-sm text-muted">Claude didn't find answers to any of the questions in that reply.</p>
+          ) : (
+            <ul className="mt-3 grid gap-3">
+              {found.map((f, n) => {
+                const q = byId.get(f.questionId);
+                if (!q) return null;
+                const set = (change: Partial<typeof f>) => setFound((list) => list.map((x, k) => (k === n ? { ...x, ...change } : x)));
+                return (
+                  <li key={`${f.questionId}-${n}`} className={`rounded-lg border border-line bg-ink/40 p-3 ${f.include ? '' : 'opacity-50'}`}>
+                    <label className="flex cursor-pointer items-start gap-3">
+                      <input type="checkbox" className="mt-0.5 h-4 w-4 flex-none accent-[#3b7bff]" checked={f.include} onChange={(e) => set({ include: e.target.checked })} />
+                      <span className="text-sm text-white/90">{q.question}</span>
+                    </label>
+                    <textarea
+                      className="input mt-2 min-h-[3.5rem] text-sm"
+                      rows={2}
+                      maxLength={3000}
+                      aria-label={`Answer to: ${q.question}`}
+                      value={f.answer}
+                      onChange={(e) => set({ answer: e.target.value })}
+                      disabled={!f.include}
+                    />
+                    {q.answer && q.answer !== f.answer && f.include && <p className="mt-1 text-[0.7rem] text-amber-200/80">Replaces the answer you have now.</p>}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          {other && (
+            <div className="mt-3 rounded-lg border border-line bg-ink/40 p-3">
+              <p className="text-xs text-muted">Also in their reply</p>
+              <p className="mt-1 text-sm text-white/85">{other}</p>
+              <label className="mt-2 flex cursor-pointer items-center gap-2 text-sm text-muted">
+                <input type="checkbox" className="h-4 w-4 accent-[#3b7bff]" checked={keepOther} onChange={(e) => setKeepOther(e.target.checked)} />
+                Save this as a note
+              </label>
+            </div>
+          )}
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={saveAll}
+              disabled={phase === 'saving' || (!chosenCount && !(keepOther && other.trim()))}
+              aria-busy={phase === 'saving'}
+            >
+              {phase === 'saving' ? 'Saving…' : chosenCount ? `Save ${chosenCount} answer${chosenCount === 1 ? '' : 's'}` : 'Save note'}
+            </button>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPhase('input')} disabled={phase === 'saving'}>
+              Back to the reply
+            </button>
+          </div>
+        </>
+      )}
+      {error && <p className="mt-3 text-sm text-red-300" role="alert">{error}</p>}
+    </section>
   );
 }
 

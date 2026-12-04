@@ -10,6 +10,7 @@
  * The questions are for the Praxis team to review; nothing is sent to the
  * client automatically.
  */
+import { randomBytes } from 'node:crypto';
 import Anthropic from '@anthropic-ai/sdk';
 import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
 import { z } from 'zod';
@@ -54,7 +55,16 @@ export interface StoredQuestion {
   timing: 'before' | 'call';
   answered: boolean;
   answer: string;
+  /** 'you' for questions an admin added; Claude's otherwise. */
+  source?: 'claude' | 'you';
+  /** True once an admin has reworded a Claude question. */
+  edited?: boolean;
+  /** Who recorded the answer: an admin, the client through the questions link, or matched from an email reply. */
+  answeredBy?: 'admin' | 'client' | 'email';
 }
+
+/** A short random id that stays with a question for its whole life. */
+export const newQuestionId = () => `q_${randomBytes(6).toString('hex')}`;
 
 /** Stable briefing (cached across requests): who Praxis is and what a plan must cover. */
 const SYSTEM = `You help Praxis RPT, a small engineering-led rapid prototyping company, prepare for discovery with a prospective client.
@@ -143,18 +153,26 @@ export async function draft(i: InquiryFields, extra: string[] = []): Promise<Dra
   return response.parsed_output;
 }
 
-/** Turns a draft into stored questions, keeping answers for questions that carry over. */
+/**
+ * Turns a draft into stored questions. Anything the team has put work into
+ * survives a redraft: questions they added or reworded, and every question
+ * with an answer. A redrafted question that matches an old one keeps its id
+ * and answer, so links and answers never point at the wrong question.
+ */
 export function toStored(d: Draft, previous: StoredQuestion[] = []): StoredQuestion[] {
   const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-  const kept = new Map(previous.filter((q) => q.answered || q.answer).map((q) => [norm(q.question), q]));
-  const fresh = d.questions.map((q, n) => {
-    const old = kept.get(norm(q.question));
-    if (old) kept.delete(norm(q.question));
-    return { id: `q${n + 1}`, ...q, answered: old?.answered ?? false, answer: old?.answer ?? '' };
-  });
-  // Answered questions the new draft dropped stay, so no recorded answer is lost.
-  const carried = [...kept.values()].map((q, n) => ({ ...q, id: `k${n + 1}` }));
-  return [...fresh, ...carried];
+  const keep = (q: StoredQuestion) => q.answered || !!q.answer || q.source === 'you' || q.edited === true;
+  const kept = new Map(previous.filter(keep).map((q) => [norm(q.question), q]));
+  const byText = new Map(previous.map((q) => [norm(q.question), q]));
+  const fresh: StoredQuestion[] = [];
+  for (const q of d.questions) {
+    const key = norm(q.question);
+    if (kept.has(key)) continue; // the kept version (with the team's work) wins
+    const old = byText.get(key);
+    fresh.push({ id: old?.id ?? newQuestionId(), ...q, answered: false, answer: '', source: 'claude' });
+  }
+  const carried = [...kept.values()].map((q) => ({ ...q, id: q.id || newQuestionId() }));
+  return [...carried, ...fresh];
 }
 
 async function run(inquiryId: string, extra: string[], by: string, previous: StoredQuestion[] = []) {

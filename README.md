@@ -85,9 +85,19 @@ client page:
   - **Request**: what they sent and where it came from; permanent deletion
     (through `deleteInquiry`, which first cancels an upcoming Cal.com call).
   - **Discovery**: the questions Claude drafted (`draftDiscovery`, Claude Opus
-    5.5, `ANTHROPIC_API_KEY`): tick off and answer them, email the pre-call ones
-    after review, or draft again (`regenerateDiscovery`) using notes, emails and
-    answers so far. Nothing is sent to the client automatically.
+    5.5, `ANTHROPIC_API_KEY`): tick off and answer them; edit, add or remove
+    questions; or draft again (`regenerateDiscovery`) using notes, emails and
+    answers so far (your answers, edits and added questions are kept).
+    Nothing is sent to the client automatically.
+    - **Questions link**: "Email them to …" sends an "Answer the questions"
+      button to a private page, `/q/<token>` (`src/pages/questionnaire.astro`,
+      served by the `questionnaire` function). It shows only the open pre-call
+      questions; answers land on the tab and alert `ALERT_EMAILS`. A link works
+      for 30 days after it was last sent or copied (`LINK_DAYS`); "Copy link"
+      (`questionnaireLink`) reopens it. Tokens live in the server-only
+      `questionnaires` collection.
+    - **Paste their email reply**: Claude matches a pasted reply to the
+      questions (`extractAnswers`, saves nothing); you check and save.
   - **Emails**: write an email in the branded template (`sendLeadEmail`, from
     `EMAIL_FROM`, replies and a copy to `CONTACT_EMAIL`, optional "Book a call"
     button) and see what was sent.

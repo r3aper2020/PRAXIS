@@ -12,6 +12,7 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { CAL_LINK, CONTACT_EMAIL, EMAIL_FROM, RESEND_API_KEY, SITE_URL, emulated } from './config.js';
 import { NO_KEY, sendMail } from './email.js';
 import { personalEmail, renderHtml, renderText } from './templates.js';
+import { ensureQuestionnaire, LINK_DAYS, questionnaireUrl } from './questionnaire.js';
 import { activity, firestore, inquiries } from './store.js';
 
 const LIMITS = { subject: 200, body: 20000 };
@@ -47,7 +48,7 @@ export const sendLeadEmail = onCall({ secrets: [RESEND_API_KEY], maxInstances: 3
   const admin = await firestore().collection('admins').doc(email).get();
   if (!admin.exists) throw new HttpsError('permission-denied', 'This account is not an admin.');
 
-  const data = (req.data ?? {}) as { inquiryId?: unknown; subject?: unknown; body?: unknown; includeBooking?: unknown };
+  const data = (req.data ?? {}) as { inquiryId?: unknown; subject?: unknown; body?: unknown; includeBooking?: unknown; includeQuestionnaire?: unknown };
   const inquiryId = typeof data.inquiryId === 'string' && /^[A-Za-z0-9-]{1,64}$/.test(data.inquiryId) ? data.inquiryId : '';
   const subject = typeof data.subject === 'string' ? data.subject.replace(/[\r\n]+/g, ' ').trim() : '';
   const body = typeof data.body === 'string' ? data.body.replace(/\r\n/g, '\n').trim() : '';
@@ -65,7 +66,8 @@ export const sendLeadEmail = onCall({ secrets: [RESEND_API_KEY], maxInstances: 3
   const brand = { siteUrl: SITE_URL.value(), contactEmail: CONTACT_EMAIL.value() };
   const bookingUrl = data.includeBooking === true ? bookingLink(CAL_LINK.value(), lead, inquiryId) : null;
   if (data.includeBooking === true && !bookingUrl) throw new HttpsError('failed-precondition', 'No Cal.com booking link is set up (CAL_LINK).');
-  const content = personalEmail({ body, senderName, bookingUrl }, brand);
+  const questionsUrl = data.includeQuestionnaire === true ? questionnaireUrl(await ensureQuestionnaire(inquiryId)) : null;
+  const content = personalEmail({ body, senderName, bookingUrl, questionnaireUrl: questionsUrl, linkDays: LINK_DAYS }, brand);
   const sent = await sendMail(RESEND_API_KEY.value().trim(), fromAs(senderName, EMAIL_FROM.value()), {
     to: lead.email,
     bcc: brand.contactEmail,
@@ -78,7 +80,9 @@ export const sendLeadEmail = onCall({ secrets: [RESEND_API_KEY], maxInstances: 3
   const skippedLocally = emulated && RESEND_API_KEY.value().trim() === NO_KEY;
   if (!sent && !skippedLocally) throw new HttpsError('unavailable', 'The email could not be sent. Please try again in a moment.');
 
-  await activity(inquiryId, { type: 'email', text: bookingUrl ? `${body}\n\n[Book a call button]` : body, subject, by: email, to: lead.email });
+  const extras = [questionsUrl ? '[Answer the questions button]' : '', bookingUrl ? '[Book a call button]' : ''].filter(Boolean).join(' ');
+  await activity(inquiryId, { type: 'email', text: extras ? `${body}\n\n${extras}` : body, subject, by: email, to: lead.email });
+  if (questionsUrl) await inquiries().doc(inquiryId).update({ 'questionnaire.sentAt': FieldValue.serverTimestamp() });
   const update: Record<string, unknown> = { updatedAt: FieldValue.serverTimestamp(), lastEmailAt: FieldValue.serverTimestamp() };
   if (lead.status === 'new') {
     update.status = 'contacted';

@@ -3,7 +3,7 @@ import type { User } from 'firebase/auth';
 import { collection, doc, onSnapshot, orderBy, query } from 'firebase/firestore';
 import { firebase } from '../lib/firebase';
 import Discovery from './Discovery';
-import { BookingCard, Composer, DeleteInquiry, DeletePerson, FollowUp, NoteBox, Pill, StatusSelect, sourceRows } from './parts';
+import { BookingCard, Composer, DeleteInquiry, DeletePerson, FollowUp, NoteBox, Pill, StatusSelect, sourceRows, type EmailPreset } from './parts';
 import {
   agoDate,
   dateTime,
@@ -224,6 +224,7 @@ const ENTRY_STYLE: Record<Activity['type'], { icon: IconName; tone: string }> = 
   created: { icon: 'inbox', tone: 'bg-sky-400/15 text-sky-200' },
   followup: { icon: 'clock', tone: 'bg-amber-400/15 text-amber-200' },
   discovery: { icon: 'spark', tone: 'bg-emerald-400/15 text-emerald-200' },
+  answers: { icon: 'note', tone: 'bg-emerald-400/15 text-emerald-200' },
 };
 
 /* ------------------------------------------------------------ Client page */
@@ -255,7 +256,7 @@ function ClientPage({
 }) {
   const [timeline, setTimeline] = useState<Record<string, Entry[]>>({});
   const [composing, setComposing] = useState(false);
-  const [preset, setPreset] = useState<{ subject: string; body: string } | null>(null);
+  const [preset, setPreset] = useState<EmailPreset | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
   const by = user.email ?? '';
   const ids = p.inquiries.map((i) => i.id).join(',');
@@ -290,7 +291,7 @@ function ClientPage({
   const emails = entries.filter((e) => e.type === 'email');
   const discoveryOpen = (current.discovery?.questions ?? []).filter((q) => !q.answered).length;
 
-  const startEmail = (withPreset: { subject: string; body: string } | null = null) => {
+  const startEmail = (withPreset: EmailPreset | null = null) => {
     setPreset(withPreset);
     setComposing(true);
     setTab('emails');
@@ -404,7 +405,7 @@ function ClientPage({
           </div>
         )}
 
-        {tab === 'discovery' && <Discovery inquiry={current} onEmail={(withPreset) => startEmail(withPreset)} />}
+        {tab === 'discovery' && <Discovery key={current.id} inquiry={current} by={by} onEmail={(withPreset) => startEmail(withPreset)} />}
 
         {tab === 'emails' && (
           <div className="grid gap-5">
@@ -629,7 +630,7 @@ function History({ entries, label }: { entries: Entry[]; label: ((inquiryId: str
 function HistoryRow({ entry: e, request }: { entry: Entry; request: string | null }) {
   const style = ENTRY_STYLE[e.type] ?? ENTRY_STYLE.status;
   const when = e.at ? timeLabel.format(e.at.toDate()) : 'now';
-  const who = e.by === 'website' ? 'Website' : e.by === 'Cal.com' || e.by === 'Claude' ? e.by : e.by.split('@')[0];
+  const who = e.by === 'website' ? 'Website' : e.by === 'client' ? 'Client, through the questions link' : e.by === 'Cal.com' || e.by === 'Claude' ? e.by : e.by.split('@')[0];
   const title =
     e.type === 'email' ? `Email sent: ${e.subject ?? ''}` : e.type === 'booking' && e.startTime ? `${e.text} for ${dateTime.format(e.startTime.toDate())}` : e.text;
   return (
