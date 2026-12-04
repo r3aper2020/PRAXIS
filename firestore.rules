@@ -47,7 +47,16 @@ service cloud.firestore {
 
       match /activity/{entry} {
         allow read: if isAdmin();
-        allow delete: if false;
+        // Admins can fix or remove their own notes; everything else on the timeline is permanent.
+        allow delete: if isAdmin() && resource.data.type == 'note' && resource.data.by == request.auth.token.email;
+        allow update: if isAdmin()
+          && resource.data.type == 'note'
+          && resource.data.by == request.auth.token.email
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'editedAt'])
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 5000
+          && request.resource.data.editedAt == request.time;
         allow create: if isAdmin()
           && request.resource.data.keys().hasOnly(['type', 'text', 'by', 'at', 'status'])
           && request.resource.data.type in ['note', 'status', 'followup']

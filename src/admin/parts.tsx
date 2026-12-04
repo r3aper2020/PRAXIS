@@ -107,6 +107,7 @@ export function NoteBox({ inquiry: i, by, compact = false }: { inquiry: Inquiry;
         className={`input ${compact && !note ? 'min-h-[2.75rem]' : 'min-h-[5rem]'}`}
         rows={compact && !note ? 1 : 3}
         maxLength={5000}
+        title="Only admins see notes"
         placeholder={compact ? 'Add a private note…' : 'Add a private note (only admins see this). Cmd+Enter to save.'}
         value={note}
         onChange={(e) => setNote(e.target.value)}

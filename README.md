@@ -100,8 +100,10 @@ client page:
       `questionnaires` collection.
     - **Paste their email reply**: Claude matches a pasted reply to the
       questions (`extractAnswers`, saves nothing); you check and save.
-  - **Notes & history**: private notes and a day-by-day history, including
-    every email sent (with the buttons it carried, and the message).
+  - **Notes & history**: private notes (as cards; you can edit or delete
+    your own) and a day-by-day history with filters (Notes, Emails, Calls,
+    Updates). Every email sent shows the buttons it carried and the message;
+    stage and follow-up changes are slim one-line entries.
   - **Writing an email**: "Email [name]" (and the quick actions on Overview
     and Discovery) opens a panel over the page, full screen on phones. It
     sends in the branded template (`sendLeadEmail`, from `EMAIL_FROM`,

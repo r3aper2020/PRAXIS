@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { User } from 'firebase/auth';
-import { collection, doc, onSnapshot, orderBy, query } from 'firebase/firestore';
+import { collection, deleteDoc, doc, onSnapshot, orderBy, query, serverTimestamp, updateDoc } from 'firebase/firestore';
 import { firebase } from '../lib/firebase';
 import Discovery from './Discovery';
 import ComposerPanel, { splitButtons } from './Composer';
@@ -264,6 +264,7 @@ function ClientPage({
   const [preset, setPreset] = useState<EmailPreset | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
   const by = user.email ?? '';
+  const me = { email: by, name: profile.displayName };
   const ids = p.inquiries.map((i) => i.id).join(',');
 
   // The request this page works on: the one chosen, else the most recent open one, else the latest.
@@ -399,6 +400,7 @@ function ClientPage({
               person={p}
               inquiry={current}
               by={by}
+              me={me}
               projectNames={projectNames}
               entries={entries}
               requestLabel={several ? (id) => requestLabel(p.inquiries.find((i) => i.id === id) ?? current) : null}
@@ -422,8 +424,8 @@ function ClientPage({
 
         {tab === 'history' && (
           <div className="grid gap-6">
-            <NoteBox inquiry={current} by={by} />
-            <History entries={entries} label={several ? (id) => requestLabel(p.inquiries.find((i) => i.id === id) ?? current) : null} />
+            <NoteBox inquiry={current} by={by} compact />
+            <History entries={entries} label={several ? (id) => requestLabel(p.inquiries.find((i) => i.id === id) ?? current) : null} me={me} />
           </div>
         )}
       </div>
@@ -538,6 +540,7 @@ function Overview({
   person: p,
   inquiry: i,
   by,
+  me,
   projectNames,
   entries,
   requestLabel,
@@ -547,6 +550,7 @@ function Overview({
   person: Person;
   inquiry: Inquiry;
   by: string;
+  me: Me;
   projectNames: Record<string, string>;
   /** History for everything this person sent, newest first. */
   entries: Entry[];
@@ -723,7 +727,7 @@ function Overview({
             {entries.length > 0 && (
               <ol className="mt-3 grid gap-1">
                 {entries.slice(0, 4).map((e) => (
-                  <HistoryRow key={`${e.inquiryId}-${e.id}`} entry={e} request={requestLabel ? requestLabel(e.inquiryId) : null} showDay />
+                  <HistoryItem key={`${e.inquiryId}-${e.id}`} entry={e} request={requestLabel ? requestLabel(e.inquiryId) : null} me={me} showDay />
                 ))}
               </ol>
             )}
@@ -835,10 +839,30 @@ function MiniMeter({ label, list }: { label: string; list: { answered: boolean }
 
 /* ------------------------------------------------------------ History */
 
-function History({ entries, label }: { entries: Entry[]; label: ((inquiryId: string) => string) | null }) {
+/** Who is looking: their own notes can be edited and deleted, and show their name. */
+interface Me {
+  email: string;
+  name: string;
+}
+
+const KINDS: { id: string; label: string; test: (e: Entry) => boolean }[] = [
+  { id: 'all', label: 'All', test: () => true },
+  { id: 'notes', label: 'Notes', test: (e) => e.type === 'note' },
+  { id: 'emails', label: 'Emails', test: (e) => e.type === 'email' },
+  { id: 'calls', label: 'Calls', test: (e) => e.type === 'booking' },
+  { id: 'updates', label: 'Updates', test: (e) => isUpdate(e) || e.type === 'answers' },
+];
+/** Small bookkeeping entries, shown as one slim line. */
+const isUpdate = (e: Entry) => e.type === 'status' || e.type === 'followup' || e.type === 'discovery' || e.type === 'created';
+
+function History({ entries, label, me }: { entries: Entry[]; label: ((inquiryId: string) => string) | null; me: Me }) {
+  const [kind, setKind] = useState('all');
   const [showAll, setShowAll] = useState(false);
+  const counts = useMemo(() => Object.fromEntries(KINDS.map((k) => [k.id, entries.filter(k.test).length])), [entries]);
   if (!entries.length) return <p className="text-sm text-muted-2">Nothing yet.</p>;
-  const visible = showAll ? entries : entries.slice(0, 15);
+
+  const filtered = entries.filter(KINDS.find((k) => k.id === kind)!.test);
+  const visible = showAll ? filtered : filtered.slice(0, 25);
   const today = startOfDay(new Date()).getTime();
   const dayName = (d: Date) => {
     const t = startOfDay(d).getTime();
@@ -851,26 +875,186 @@ function History({ entries, label }: { entries: Entry[]; label: ((inquiryId: str
     if (last?.label === l) last.items.push(e);
     else days.push({ label: l, items: [e] });
   }
+
   return (
     <div>
-      <div className="grid gap-5">
+      <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Show">
+        {KINDS.filter((k) => k.id === 'all' || counts[k.id] > 0).map((k) => (
+          <button
+            key={k.id}
+            type="button"
+            role="radio"
+            aria-checked={kind === k.id}
+            onClick={() => {
+              setKind(k.id);
+              setShowAll(false);
+            }}
+            className={`rounded-full px-3 py-1 text-xs transition-colors ${kind === k.id ? 'bg-white/[0.12] text-white' : 'bg-white/[0.04] text-muted hover:text-white'}`}
+          >
+            {k.label} <span className="num text-muted-2">{counts[k.id]}</span>
+          </button>
+        ))}
+      </div>
+
+      <div className="mt-5 grid gap-6">
         {days.map((d) => (
           <div key={d.label}>
             <h3 className="text-xs font-medium text-muted">{d.label}</h3>
-            <ol className="mt-2 grid gap-1">
+            <ol className="mt-2 grid gap-1.5">
               {d.items.map((e) => (
-                <HistoryRow key={`${e.inquiryId}-${e.id}`} entry={e} request={label ? label(e.inquiryId) : null} />
+                <HistoryItem key={`${e.inquiryId}-${e.id}`} entry={e} request={label ? label(e.inquiryId) : null} me={me} />
               ))}
             </ol>
           </div>
         ))}
       </div>
-      {entries.length > 15 && (
+      {filtered.length > 25 && (
         <button type="button" className="link mt-4 text-sm" onClick={() => setShowAll((s) => !s)}>
-          {showAll ? 'Show less' : `Show all ${entries.length}`}
+          {showAll ? 'Show less' : `Show all ${filtered.length}`}
         </button>
       )}
     </div>
+  );
+}
+
+/** One history entry: a note card, a slim update line, or a full row. */
+function HistoryItem({ entry: e, request, me, showDay = false }: { entry: Entry; request: string | null; me: Me; showDay?: boolean }) {
+  if (e.type === 'note') return <NoteCard entry={e} request={request} me={me} showDay={showDay} />;
+  if (isUpdate(e)) return <UpdateLine entry={e} request={request} showDay={showDay} />;
+  return <HistoryRow entry={e} request={request} showDay={showDay} />;
+}
+
+const whoOf = (e: Entry, me?: Me) =>
+  me && e.by.toLowerCase() === me.email.toLowerCase()
+    ? me.name || 'You'
+    : e.by === 'website'
+      ? 'Website'
+      : e.by === 'client'
+        ? 'Client, through the questions link'
+        : e.by === 'Cal.com' || e.by === 'Claude'
+          ? e.by
+          : e.by.split('@')[0];
+const whenOf = (e: Entry, showDay: boolean) => (e.at ? (showDay ? agoDate(e.at.toDate()) : timeLabel.format(e.at.toDate())) : 'now');
+
+function NoteCard({ entry: e, request, me, showDay }: { entry: Entry; request: string | null; me: Me; showDay: boolean }) {
+  const mine = e.by.toLowerCase() === me.email.toLowerCase();
+  const [mode, setMode] = useState<'view' | 'edit' | 'delete'>('view');
+  const [text, setText] = useState(e.text);
+  const [problem, setProblem] = useState<string | null>(null);
+  const ref = () => doc(firebase().db, 'inquiries', e.inquiryId, 'activity', e.id);
+
+  const save = async () => {
+    const value = text.trim();
+    if (!value || value === e.text) {
+      setMode('view');
+      setText(e.text);
+      return;
+    }
+    setProblem(null);
+    try {
+      await updateDoc(ref(), { text: value, editedAt: serverTimestamp() });
+      setMode('view');
+    } catch {
+      setProblem('Could not save the note.');
+    }
+  };
+  const remove = async () => {
+    setProblem(null);
+    try {
+      await deleteDoc(ref());
+    } catch {
+      setProblem('Could not delete the note.');
+      setMode('view');
+    }
+  };
+
+  return (
+    <li className="group rounded-xl border border-l-2 border-amber-200/10 border-l-amber-300/60 bg-amber-200/[0.05] px-4 py-3">
+      {mode === 'edit' ? (
+        <>
+          <textarea
+            className="input min-h-[5rem] text-sm"
+            rows={3}
+            maxLength={5000}
+            autoFocus
+            aria-label="Edit note"
+            value={text}
+            onChange={(ev) => setText(ev.target.value)}
+            onKeyDown={(ev) => {
+              if (ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey)) save();
+              if (ev.key === 'Escape') {
+                setText(e.text);
+                setMode('view');
+              }
+            }}
+          />
+          <div className="mt-2 flex gap-2">
+            <button type="button" className="btn btn-primary btn-sm" onClick={save} disabled={!text.trim()}>
+              Save
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => {
+                setText(e.text);
+                setMode('view');
+              }}
+            >
+              Cancel
+            </button>
+          </div>
+        </>
+      ) : (
+        <p className="whitespace-pre-wrap text-sm leading-relaxed text-white/90">{e.text}</p>
+      )}
+      <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-2">
+        <span>
+          {whoOf(e, me)} · {whenOf(e, showDay)}
+          {e.editedAt ? ' · edited' : ''}
+          {request ? ` · ${request}` : ''}
+        </span>
+        {mine && mode === 'view' && (
+          <span className="ml-auto flex gap-3 transition-opacity md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100">
+            <button type="button" className="hover:text-white" onClick={() => setMode('edit')}>
+              Edit
+            </button>
+            <button type="button" className="hover:text-red-300" onClick={() => setMode('delete')}>
+              Delete
+            </button>
+          </span>
+        )}
+        {mode === 'delete' && (
+          <span className="ml-auto flex items-center gap-3">
+            <span className="text-muted">Delete this note for good?</span>
+            <button type="button" className="text-red-300 hover:text-red-200" onClick={remove}>
+              Delete
+            </button>
+            <button type="button" className="hover:text-white" onClick={() => setMode('view')}>
+              Keep
+            </button>
+          </span>
+        )}
+      </div>
+      {problem && <p className="mt-1 text-xs text-red-300" role="alert">{problem}</p>}
+    </li>
+  );
+}
+
+function UpdateLine({ entry: e, request, showDay }: { entry: Entry; request: string | null; showDay: boolean }) {
+  return (
+    <li className="flex items-baseline gap-3 px-2 py-1 text-xs">
+      <span className="h-1.5 w-1.5 flex-none -translate-y-px rounded-full bg-white/25" aria-hidden="true" />
+      <span className="min-w-0 flex-1 text-muted">
+        {e.text}
+        {e.reason ? ` (${e.reason})` : ''}
+        <span className="text-muted-2">
+          {' · '}
+          {whoOf(e)}
+          {request ? ` · ${request}` : ''}
+        </span>
+      </span>
+      <span className="num flex-none text-muted-2">{whenOf(e, showDay)}</span>
+    </li>
   );
 }
 
@@ -898,8 +1082,8 @@ function EmailDetails({ text }: { text: string }) {
 
 function HistoryRow({ entry: e, request, showDay = false }: { entry: Entry; request: string | null; showDay?: boolean }) {
   const style = ENTRY_STYLE[e.type] ?? ENTRY_STYLE.status;
-  const when = e.at ? (showDay ? agoDate(e.at.toDate()) : timeLabel.format(e.at.toDate())) : 'now';
-  const who = e.by === 'website' ? 'Website' : e.by === 'client' ? 'Client, through the questions link' : e.by === 'Cal.com' || e.by === 'Claude' ? e.by : e.by.split('@')[0];
+  const when = whenOf(e, showDay);
+  const who = whoOf(e);
   const title =
     e.type === 'email' ? `${e.auto ? 'Automatic email' : 'Email sent'}: ${e.subject ?? ''}` : e.type === 'booking' && e.startTime ? `${e.text} for ${dateTime.format(e.startTime.toDate())}` : e.text;
   return (

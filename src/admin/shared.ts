@@ -87,6 +87,8 @@ export interface Activity {
   reason?: string;
   subject?: string;
   to?: string;
+  /** When a note was last edited. */
+  editedAt?: Timestamp | null;
   /** An automatic email (the confirmation sent when they reached out). */
   auto?: boolean;
 }
