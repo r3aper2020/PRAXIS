@@ -24,7 +24,7 @@ for (const [name, e] of [
   writeFileSync(`email-previews/${name}.html`, renderHtml(e.content, brand));
   writeFileSync(`email-previews/${name}.txt`, `Subject: ${e.subject}\n\n${renderText(e.content, brand)}`);
 }
-const personal = personalEmail({ body: 'Hi Ada,\n\nThanks for sending over your idea. Two quick questions before we scope it:\n1. Who reviews designs today?\n2. Roughly how many a month?\n\nTalk soon', senderName: 'Michael Williams' }, brand);
+const personal = personalEmail({ body: 'Hi Ada,\n\nThanks for sending over your idea. Two quick questions before we scope it:\n1. Who reviews designs today?\n2. Roughly how many a month?\n\nTalk soon. Details are on https://praxis-rpt.com/how-it-works.', senderName: 'Michael Williams', bookingUrl: 'https://cal.com/mike-williams-cbhhtu/30min?name=Ada+Lovelace&email=ada%40example.com' }, brand);
 writeFileSync('email-previews/personal.html', renderHtml(personal, brand));
 const now = new Date();
 const digest = digestEmail([

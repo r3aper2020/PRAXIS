@@ -531,6 +531,11 @@ export function Composer({
   const [error, setError] = useState<string | null>(null);
   const [editingName, setEditingName] = useState(!profile.displayName);
   const [name, setName] = useState(profile.displayName);
+  // "Book a call" button: offered when there is a booking link and no upcoming call;
+  // ticked by default for call requests that have not booked yet.
+  const hasUpcomingCall = i.booking?.status === 'booked' && !!i.booking.startTime && i.booking.startTime.toMillis() > Date.now();
+  const canOfferBooking = Boolean(import.meta.env.PUBLIC_CAL_LINK) && !hasUpcomingCall;
+  const [includeBooking, setIncludeBooking] = useState(canOfferBooking && i.intent === 'call');
 
   const saveName = async () => {
     const clean = name.trim().slice(0, 80);
@@ -556,7 +561,7 @@ export function Composer({
     setSending(true);
     setError(null);
     try {
-      await httpsCallable(firebase().functions, 'sendLeadEmail')({ inquiryId: i.id, subject: subject.trim(), body: body.trim() });
+      await httpsCallable(firebase().functions, 'sendLeadEmail')({ inquiryId: i.id, subject: subject.trim(), body: body.trim(), includeBooking: canOfferBooking && includeBooking });
       onSent();
     } catch (e) {
       setError(errorMessage(e, 'The email could not be sent.'));
@@ -588,6 +593,18 @@ export function Composer({
           if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) send();
         }}
       />
+      {canOfferBooking && (
+        <label className="mt-3 flex cursor-pointer items-start gap-3 rounded-lg border border-line bg-white/[0.02] p-3">
+          <input type="checkbox" className="mt-0.5 h-4 w-4 flex-none accent-[#3b7bff]" checked={includeBooking} onChange={(e) => setIncludeBooking(e.target.checked)} />
+          <span className="text-sm">
+            <span className="text-white/90">Add a "Book a call" button</span>
+            <span className="mt-0.5 block text-xs text-muted-2">
+              Opens your Cal.com calendar with {first}'s name and email filled in. The call they book is linked to this inquiry.
+            </span>
+          </span>
+        </label>
+      )}
+      {hasUpcomingCall && <p className="mt-3 text-xs text-muted-2">{first} already has a call booked, so no booking button is offered.</p>}
       <div className="mt-3 text-sm text-muted">
         {editingName ? (
           <span className="flex flex-wrap items-center gap-2">

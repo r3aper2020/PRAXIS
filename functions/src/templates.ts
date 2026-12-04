@@ -49,12 +49,17 @@ const FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial
 const TAGLINE = 'Try your idea before you build it.';
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+/** Escapes text and turns web addresses in it into links (trailing punctuation stays outside). */
+export function linkify(text: string): string {
+  return esc(text).replace(/https?:\/\/[^\s<>"]+[^\s<>".,;:!?)\]']/g, (url) => `<a href="${url}" style="color:${ACCENT};text-decoration:underline">${url}</a>`);
+}
 const host = (url: string) => url.replace(/^https?:\/\//, '').replace(/\/+$/, '');
 
 export function renderHtml(c: EmailContent, b: Brand): string {
   const site = b.siteUrl.replace(/\/+$/, '');
   const p = c.paragraphs
-    .map((t) => `<p style="margin:0 0 16px;font-size:16px;line-height:1.6;color:${INK}">${esc(t).replace(/\n/g, '<br>')}</p>`)
+    .map((t) => `<p style="margin:0 0 16px;font-size:16px;line-height:1.6;color:${INK}">${linkify(t).replace(/\n/g, '<br>')}</p>`)
     .join('');
   const signature = c.signature
     ? `<p style="margin:8px 0 8px;font-size:16px;line-height:1.5;color:${INK}">${esc(c.signature.name)}<br><span style="font-size:14px;color:${MUTED}">${esc(c.signature.role ?? 'Praxis RPT')}</span></p>`
@@ -90,7 +95,7 @@ export function renderHtml(c: EmailContent, b: Brand): string {
     : '';
 
   const button = c.button
-    ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 ${c.link ? '12px' : '8px'}"><tr><td style="border-radius:8px;background:${ACCENT}">
+    ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 ${c.link ? '12px' : c.signature ? '22px' : '8px'}"><tr><td style="border-radius:8px;background:${ACCENT}">
          <a href="${esc(c.button.href)}" style="display:inline-block;padding:13px 24px;font-family:${FONT};font-size:15px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:8px">${esc(c.button.label)}</a>
        </td></tr></table>`
     : '';
@@ -122,7 +127,7 @@ export function renderHtml(c: EmailContent, b: Brand): string {
     <tr><td style="background:#ffffff;padding:36px 32px 28px;border-left:1px solid ${LINE};border-right:1px solid ${LINE}">
       ${eyebrow}
       ${c.heading ? `<h1 style="margin:0 0 18px;font-size:24px;line-height:1.3;font-weight:600;color:${INK}">${esc(c.heading)}</h1>` : ''}
-      ${p}${signature}${steps}${rowsHtml}${quote}${button}${link}
+      ${c.signature ? `${p}${button}${link}${signature}${steps}${rowsHtml}${quote}` : `${p}${signature}${steps}${rowsHtml}${quote}${button}${link}`}
     </td></tr>
     <tr><td style="background:#ffffff;border:1px solid ${LINE};border-top:0;border-radius:0 0 12px 12px;padding:0 32px">
       <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td style="border-top:1px solid ${LINE};padding:22px 0 26px">
@@ -151,7 +156,10 @@ export function renderText(c: EmailContent, b: Brand): string {
   const site = b.siteUrl.replace(/\/+$/, '');
   const out: string[] = c.heading ? [c.heading, ''] : [];
   for (const t of c.paragraphs) out.push(t, '');
-  if (c.signature) out.push(c.signature.name, c.signature.role ?? 'Praxis RPT', '');
+  if (c.signature) {
+    if (c.button) out.push(`${c.button.label}: ${c.button.href}`, '');
+    out.push(c.signature.name, c.signature.role ?? 'Praxis RPT', '');
+  }
   if (c.steps) {
     out.push(c.steps.title.toUpperCase());
     c.steps.steps.forEach((s, i) => out.push(`${i + 1}. ${s}`));
@@ -160,9 +168,10 @@ export function renderText(c: EmailContent, b: Brand): string {
   const rows = (c.rows ?? []).filter(([, v]) => v);
   if (rows.length) out.push(...rows.map(([k, v]) => `${k}: ${v}`), '');
   if (c.quote) out.push(c.quote.label.toUpperCase(), c.quote.text, '');
-  if (c.button) out.push(`${c.button.label}: ${c.button.href}`);
+  const trailingButton = c.button && !c.signature;
+  if (trailingButton) out.push(`${c.button!.label}: ${c.button!.href}`);
   if (c.link) out.push(`${c.link.label}: ${c.link.href}`);
-  if (c.button || c.link) out.push('');
+  if (trailingButton || c.link) out.push('');
   out.push('--', 'Praxis RPT', TAGLINE, `${host(site)} | ${b.contactEmail}`, '', c.reason, `Privacy policy: ${site}/privacy`);
   return out.join('\n');
 }
@@ -247,7 +256,7 @@ export function alertEmail(v: InquiryEmailInput, b: Brand): { subject: string; c
 
 /** A message written by a Praxis admin to a lead, sent from the admin page. */
 export function personalEmail(
-  m: { body: string; senderName: string; preheader?: string },
+  m: { body: string; senderName: string; preheader?: string; bookingUrl?: string | null },
   b: Brand,
 ): EmailContent {
   const site = b.siteUrl.replace(/\/+$/, '');
@@ -260,6 +269,7 @@ export function personalEmail(
     preheader: m.preheader ?? paragraphs.join(' ').slice(0, 120),
     paragraphs,
     signature: { name: m.senderName, role: 'Praxis RPT' },
+    button: m.bookingUrl ? { label: 'Book a call', href: m.bookingUrl } : undefined,
     reason: `You are receiving this because you contacted Praxis RPT through ${host(site)}. Reply to this email to answer.`,
   };
 }

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { endOfToday } from './digest.js';
-import { digestEmail, personalEmail, renderHtml, renderText } from './templates.js';
+import { digestEmail, linkify, personalEmail, renderHtml, renderText } from './templates.js';
 
 const brand = { siteUrl: 'https://praxis-rpt.com', contactEmail: 'contact@praxis-rpt.com' };
 
@@ -39,4 +39,28 @@ test('digest subject counts overdue items', () => {
     'America/New_York',
   );
   assert.equal(subject, '2 follow-ups due today (1 overdue) — Praxis RPT');
+});
+
+test('web addresses become links, punctuation stays outside', () => {
+  const html = linkify('See https://praxis-rpt.com/showcase. And <b>this</b>.');
+  assert.ok(html.includes('<a href="https://praxis-rpt.com/showcase"'));
+  assert.ok(html.includes('</a>. And &lt;b&gt;'));
+});
+
+test('a booking button sits between the message and the sign-off', () => {
+  const c = personalEmail({ body: 'Hi Ada,\n\nPick a time below.', senderName: 'Michael Williams', bookingUrl: 'https://cal.com/x/30min?name=Ada' }, brand);
+  const html = renderHtml(c, brand);
+  const btn = html.indexOf('Book a call'), sig = html.indexOf('Michael Williams'), msg = html.indexOf('Pick a time below');
+  assert.ok(msg < btn && btn < sig);
+  const text = renderText(c, brand);
+  assert.ok(text.indexOf('Book a call: https://cal.com/x/30min?name=Ada') < text.indexOf('Michael Williams'));
+});
+
+test('booking links prefill the lead and carry the inquiry id', async () => {
+  const { bookingLink } = await import('./send.js');
+  const url = new URL(bookingLink('https://cal.com/x/30min', { name: 'Ada Lovelace', email: 'ada@example.com' }, 'inq-1')!);
+  assert.equal(url.searchParams.get('name'), 'Ada Lovelace');
+  assert.equal(url.searchParams.get('email'), 'ada@example.com');
+  assert.equal(url.searchParams.get('metadata[inquiryId]'), 'inq-1');
+  assert.equal(bookingLink('', {}, 'x'), null);
 });
