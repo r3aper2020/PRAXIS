@@ -64,3 +64,20 @@ test('booking links prefill the lead and carry the inquiry id', async () => {
   assert.equal(url.searchParams.get('metadata[inquiryId]'), 'inq-1');
   assert.equal(bookingLink('', {}, 'x'), null);
 });
+
+test('regenerated questions keep answers that carry over, and never drop an answer', async () => {
+  const { toStored } = await import('./discovery.js');
+  const previous = [
+    { id: 'q1', topic: 'Users and workflow', question: 'Who would use this?', why: '', timing: 'before' as const, answered: true, answer: 'Ops team' },
+    { id: 'q2', topic: 'Data and content', question: 'Where does the data live?', why: '', timing: 'before' as const, answered: true, answer: 'Spreadsheets' },
+    { id: 'q3', topic: 'Goals and outcomes', question: 'Unanswered one', why: '', timing: 'call' as const, answered: false, answer: '' },
+  ];
+  const out = toStored({ summary: '', flags: [], questions: [
+    { topic: 'Users and workflow', question: 'Who would use this?', why: 'x', timing: 'before' },
+    { topic: 'Scope and must-haves', question: 'What is a must-have?', why: 'y', timing: 'call' },
+  ] }, previous);
+  assert.equal(out.find((q) => q.question === 'Who would use this?')?.answer, 'Ops team');
+  assert.equal(out.find((q) => q.question === 'Where does the data live?')?.answer, 'Spreadsheets');
+  assert.equal(out.some((q) => q.question === 'Unanswered one'), false);
+  assert.equal(new Set(out.map((q) => q.id)).size, out.length);
+});

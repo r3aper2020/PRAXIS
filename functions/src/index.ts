@@ -9,3 +9,4 @@ export { calWebhook } from './cal.js';
 export { sendLeadEmail } from './send.js';
 export { followUpDigest } from './digest.js';
 export { deleteInquiry } from './delete.js';
+export { draftDiscovery, regenerateDiscovery } from './discovery.js';

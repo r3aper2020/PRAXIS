@@ -10,7 +10,7 @@ export const firestore = () => (db ??= getFirestore());
 export const inquiries = () => firestore().collection('inquiries');
 
 /** Adds an entry to an inquiry's activity timeline. */
-export function activity(inquiryId: string, entry: { type: 'created' | 'status' | 'booking' | 'note' | 'email' | 'followup'; text: string; by: string; [k: string]: unknown }) {
+export function activity(inquiryId: string, entry: { type: 'created' | 'status' | 'booking' | 'note' | 'email' | 'followup' | 'discovery'; text: string; by: string; [k: string]: unknown }) {
   return inquiries().doc(inquiryId).collection('activity').add({ ...entry, at: FieldValue.serverTimestamp() });
 }
 

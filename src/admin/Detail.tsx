@@ -3,6 +3,7 @@ import type { User } from 'firebase/auth';
 import { addDoc, collection, doc, onSnapshot, orderBy, query, serverTimestamp, Timestamp, updateDoc, writeBatch } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import { firebase } from '../lib/firebase';
+import Discovery from './Discovery';
 import { useCaseLabels } from '../data/useCases';
 import {
   INTERESTS,
@@ -55,6 +56,7 @@ export default function Detail({
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [composing, setComposing] = useState(false);
+  const [preset, setPreset] = useState<{ subject: string; body: string } | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
   const { db } = firebase();
   const ref = doc(db, 'inquiries', i.id);
@@ -138,7 +140,15 @@ export default function Detail({
             {i.lastEmailAt && ` · last emailed ${fmt(i.lastEmailAt)}`}
           </p>
         </div>
-        <button type="button" className="btn btn-primary btn-sm" onClick={() => setComposing(true)} disabled={composing}>
+        <button
+          type="button"
+          className="btn btn-primary btn-sm"
+          onClick={() => {
+            setPreset(null);
+            setComposing(true);
+          }}
+          disabled={composing}
+        >
           Email {first}
         </button>
       </div>
@@ -151,9 +161,11 @@ export default function Detail({
 
       {composing && (
         <Composer
+          key={preset?.body ?? 'blank'}
           inquiry={i}
           profile={profile}
           onProfile={onProfile}
+          preset={preset}
           onClose={() => setComposing(false)}
           onSent={() => {
             setComposing(false);
@@ -213,6 +225,16 @@ export default function Detail({
         <h2 className="label-muted">{i.intent === 'call' ? 'What they want to discuss' : 'Their idea'}</h2>
         <div className="card mt-2 whitespace-pre-wrap p-4 text-white/90">{i.message || <span className="text-muted">Nothing added.</span>}</div>
       </section>
+
+      <Discovery
+        inquiry={i}
+        onEmail={(p) => {
+          setPreset(p);
+          setComposing(true);
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+          document.querySelector('article')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }}
+      />
 
       <dl className="mt-6 grid gap-x-6 gap-y-1.5 text-sm sm:grid-cols-[max-content_1fr]">
         {sourceRows.filter(([, v]) => v).map(([k, v]) => (
@@ -517,16 +539,19 @@ export function Composer({
   onProfile,
   onClose,
   onSent,
+  preset,
 }: {
   inquiry: Inquiry;
   profile: AdminProfile;
   onProfile: (p: Partial<AdminProfile>) => void;
   onClose: () => void;
   onSent: () => void;
+  /** A prefilled subject and message (e.g. the pre-call discovery questions). */
+  preset?: { subject: string; body: string } | null;
 }) {
   const first = i.name.split(/\s+/)[0];
-  const [subject, setSubject] = useState(i.intent === 'call' ? 'Your discovery call with Praxis RPT' : 'Your idea');
-  const [body, setBody] = useState(`Hi ${first},\n\n`);
+  const [subject, setSubject] = useState(preset?.subject ?? (i.intent === 'call' ? 'Your discovery call with Praxis RPT' : 'Your idea'));
+  const [body, setBody] = useState(preset?.body ?? `Hi ${first},\n\n`);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [editingName, setEditingName] = useState(!profile.displayName);

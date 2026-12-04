@@ -47,10 +47,31 @@ export interface Inquiry {
   followUpNote?: string;
   lastEmailAt?: Timestamp | null;
   emails?: { confirmation?: boolean; alert?: boolean };
+  discovery?: Discovery;
+}
+
+/** Discovery questions drafted by Claude (functions/src/discovery.ts). */
+export interface DiscoveryQuestion {
+  id: string;
+  topic: string;
+  question: string;
+  why: string;
+  timing: 'before' | 'call';
+  answered: boolean;
+  answer: string;
+}
+export interface Discovery {
+  status: 'drafting' | 'ready' | 'failed';
+  summary?: string;
+  flags?: string[];
+  questions?: DiscoveryQuestion[];
+  model?: string;
+  generatedAt?: Timestamp | null;
+  error?: string;
 }
 export interface Activity {
   id: string;
-  type: 'created' | 'status' | 'booking' | 'note' | 'email' | 'followup';
+  type: 'created' | 'status' | 'booking' | 'note' | 'email' | 'followup' | 'discovery';
   text: string;
   by: string;
   at: Timestamp | null;

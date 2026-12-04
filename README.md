@@ -82,6 +82,13 @@ inquiries, with four views over one live feed:
   Contacted. Inquiries can be deleted on request through the `deleteInquiry`
   function, which first cancels any upcoming call in Cal.com (`CAL_API_KEY`;
   Cal.com emails the client) and deletes nothing if that fails.
+- **Discovery questions** (on each inquiry): when an inquiry is created, the
+  `draftDiscovery` function asks Claude (Opus 5.5, `ANTHROPIC_API_KEY`, structured
+  output) for a summary, flags and 10 to 18 questions the plan needs answered,
+  each marked Before the call or On the call. Admins tick them off and record
+  answers, email the pre-call ones through the composer after review, or
+  "Draft again" (`regenerateDiscovery`), which uses notes, emails and answers
+  so far and keeps recorded answers. Nothing is sent to the client automatically.
 - **Clients**: everyone who has reached out, grouped by email address, marked
   Client once any of their inquiries is Won (otherwise Lead). Each person's
   page shows their details, all their inquiries and calls, and one combined
