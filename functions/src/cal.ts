@@ -54,18 +54,25 @@ function meetingUrl(p: Payload): string | null {
   return (url as string | undefined) ?? null;
 }
 
-/** The inquiry this booking belongs to, or null. */
-async function findInquiry(p: Payload, email: string) {
+/**
+ * The inquiry this booking belongs to, or null. A cancellation only ever
+ * matches the inquiry holding that exact booking, so it can never touch
+ * another inquiry from the same person (for example after the original was
+ * deleted). A new booking may also match by the inquiry id the site passed,
+ * or by the attendee's email.
+ */
+async function findInquiry(p: Payload, email: string, event: string) {
+  if (p.uid) {
+    const byBooking = await inquiries().where('booking.uid', 'in', [p.uid, p.rescheduleUid].filter(Boolean)).limit(1).get();
+    if (!byBooking.empty) return byBooking.docs[0];
+  }
+  if (event === 'BOOKING_CANCELLED') return null;
   const id = p.metadata?.inquiryId;
   if (typeof id === 'string' && ID.test(id)) {
     const snap = await inquiries().doc(id).get();
     if (snap.exists) return snap;
   }
-  if (p.uid) {
-    const byBooking = await inquiries().where('booking.uid', 'in', [p.uid, p.rescheduleUid].filter(Boolean)).limit(1).get();
-    if (!byBooking.empty) return byBooking.docs[0];
-  }
-  if (email) {
+  if (event === 'BOOKING_CREATED' && email) {
     const byEmail = await inquiries().where('email', '==', email).orderBy('createdAt', 'desc').limit(1).get();
     if (!byEmail.empty) return byEmail.docs[0];
   }
@@ -108,7 +115,7 @@ export const calWebhook = onRequest({ secrets: [CAL_WEBHOOK_SECRET], maxInstance
     const email = (attendee.email ?? '').trim().toLowerCase();
     const start = asDate(p.startTime);
     const end = asDate(p.endTime);
-    let snap = await findInquiry(p, email);
+    let snap = await findInquiry(p, email, event);
 
     if (!snap && event !== 'BOOKING_CANCELLED') {
       // Booked straight from the Cal.com link: start an inquiry for it.

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { User } from 'firebase/auth';
-import { addDoc, collection, doc, getDocs, onSnapshot, orderBy, query, serverTimestamp, Timestamp, updateDoc, writeBatch } from 'firebase/firestore';
+import { addDoc, collection, doc, onSnapshot, orderBy, query, serverTimestamp, Timestamp, updateDoc, writeBatch } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import { firebase } from '../lib/firebase';
 import { useCaseLabels } from '../data/useCases';
@@ -9,6 +9,7 @@ import {
   STATUSES,
   addDays,
   dayLabel,
+  errorMessage,
   fmt,
   followUpState,
   setStatus,
@@ -89,15 +90,25 @@ export default function Detail({
     if (await run(() => addDoc(collection(ref, 'activity'), { type: 'note', text, by, at: serverTimestamp() }), 'Could not save the note.')) setNote('');
   };
 
-  const remove = async () => {
-    if (!window.confirm(`Permanently delete the inquiry from ${i.name}, with its notes and history? This cannot be undone.`)) return;
-    const ok = await run(async () => {
-      const batch = writeBatch(db);
-      (await getDocs(collection(ref, 'activity'))).forEach((d) => batch.delete(d.ref));
-      batch.delete(ref);
-      await batch.commit();
-    }, 'Could not delete the inquiry.');
-    if (ok) onDeleted();
+  const upcomingCall =
+    i.booking?.status === 'booked' && i.booking.startTime && i.booking.startTime.toMillis() > Date.now() ? i.booking.startTime : null;
+  const [deleteProblem, setDeleteProblem] = useState<string | null>(null);
+
+  /** Deletes through the server, which cancels an upcoming Cal.com call first. */
+  const remove = async (keepCall = false) => {
+    const callNote = upcomingCall && !keepCall ? `\n\nThis also cancels their call on ${fmt(upcomingCall)} in Cal.com, and Cal.com emails ${i.name.split(/\s+/)[0]} the cancellation.` : '';
+    const keepNote = upcomingCall && keepCall ? `\n\nTheir call on ${fmt(upcomingCall)} stays booked in Cal.com.` : '';
+    if (!window.confirm(`Permanently delete the inquiry from ${i.name}, with its notes and history? This cannot be undone.${callNote}${keepNote}`)) return;
+    setBusy(true);
+    setDeleteProblem(null);
+    try {
+      await httpsCallable(firebase().functions, 'deleteInquiry')({ inquiryId: i.id, keepCall });
+      onDeleted();
+    } catch (e) {
+      setDeleteProblem(errorMessage(e, 'Could not delete the inquiry.'));
+    } finally {
+      setBusy(false);
+    }
   };
 
   const first = i.name.split(/\s+/)[0];
@@ -240,10 +251,23 @@ export default function Detail({
       </section>
 
       <div className="mt-10 border-t border-line pt-6">
-        <button type="button" className="text-sm text-red-300/80 hover:text-red-200" onClick={remove} disabled={busy}>
+        <button type="button" className="text-sm text-red-300/80 hover:text-red-200" onClick={() => remove()} disabled={busy}>
           Delete this inquiry permanently
         </button>
-        <p className="mt-1 text-xs text-muted-2">For deletion requests. To close it, set the status to Archived instead.</p>
+        <p className="mt-1 text-xs text-muted-2">
+          For deletion requests. To close it, set the status to Archived instead.
+          {upcomingCall && ` Deleting also cancels their call on ${fmt(upcomingCall)} in Cal.com.`}
+        </p>
+        {deleteProblem && (
+          <div className="mt-3 rounded-lg border border-red-400/30 bg-red-400/10 p-3 text-sm text-red-200" role="alert">
+            {deleteProblem}
+            {upcomingCall && (
+              <button type="button" className="ml-2 underline underline-offset-2" onClick={() => remove(true)} disabled={busy}>
+                Delete and keep the call
+              </button>
+            )}
+          </div>
+        )}
       </div>
     </article>
   );
@@ -420,7 +444,7 @@ export function Composer({
       await httpsCallable(firebase().functions, 'sendLeadEmail')({ inquiryId: i.id, subject: subject.trim(), body: body.trim() });
       onSent();
     } catch (e) {
-      setError((e as { message?: string }).message || 'The email could not be sent.');
+      setError(errorMessage(e, 'The email could not be sent.'));
     } finally {
       setSending(false);
     }

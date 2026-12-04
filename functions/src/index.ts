@@ -8,3 +8,4 @@ export { inquiry } from './inquiry.js';
 export { calWebhook } from './cal.js';
 export { sendLeadEmail } from './send.js';
 export { followUpDigest } from './digest.js';
+export { deleteInquiry } from './delete.js';

@@ -17,5 +17,7 @@ export const ALLOWED_ORIGINS = defineString('ALLOWED_ORIGINS', {
 
 export const RESEND_API_KEY = defineSecret('RESEND_API_KEY');
 export const CAL_WEBHOOK_SECRET = defineSecret('CAL_WEBHOOK_SECRET');
+/** Cal.com API key (cal_...), used to cancel a booking when its inquiry is deleted. */
+export const CAL_API_KEY = defineSecret('CAL_API_KEY');
 
 export const emulated = process.env.FUNCTIONS_EMULATOR === 'true';

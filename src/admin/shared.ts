@@ -187,3 +187,7 @@ export function agoDate(d: Date | null): string {
   const days = Math.round(hours / 24);
   return days < 7 ? `${days}d ago` : shortDate.format(d);
 }
+
+/** A server error's message without the " [400]"-style status the Firebase library appends. */
+export const errorMessage = (e: unknown, fallback: string) =>
+  ((e as { message?: string })?.message ?? '').replace(/\s*\[\d{3}\]\s*$/, '').trim() || fallback;

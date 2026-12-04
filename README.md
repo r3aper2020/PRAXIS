@@ -79,7 +79,9 @@ inquiries, with four views over one live feed:
   private notes and a full history. "Email" sends a message in the branded
   template through the `sendLeadEmail` function (from `EMAIL_FROM`, replies
   and a copy to `CONTACT_EMAIL`), logs it, and moves a New inquiry to
-  Contacted. Inquiries can be deleted on request.
+  Contacted. Inquiries can be deleted on request through the `deleteInquiry`
+  function, which first cancels any upcoming call in Cal.com (`CAL_API_KEY`;
+  Cal.com emails the client) and deletes nothing if that fails.
 - **Clients**: everyone who has reached out, grouped by email address, marked
   Client once any of their inquiries is Won (otherwise Lead). Each person's
   page shows their details, all their inquiries and calls, and one combined
