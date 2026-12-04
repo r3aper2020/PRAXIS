@@ -34,8 +34,8 @@ export type Tab = 'overview' | 'request' | 'discovery' | 'emails' | 'history';
 export const TABS: Tab[] = ['overview', 'request', 'discovery', 'emails', 'history'];
 
 export const PEOPLE_FILTERS: { id: string; label: string; test: (p: Person) => boolean }[] = [
-  { id: 'all', label: 'Everyone', test: () => true },
-  { id: 'attention', label: 'Needs attention', test: (p) => p.inquiries.some((i) => i.status === 'new' || isDue(i)) },
+  { id: 'all', label: 'All', test: () => true },
+  { id: 'attention', label: 'Attention', test: (p) => p.inquiries.some((i) => i.status === 'new' || isDue(i)) },
   { id: 'leads', label: 'Leads', test: (p) => !p.isClient && p.openInquiries > 0 },
   { id: 'clients', label: 'Clients', test: (p) => p.isClient },
   { id: 'closed', label: 'Closed', test: (p) => !p.isClient && p.openInquiries === 0 },
@@ -82,22 +82,33 @@ export default function Clients({
 
   return (
     <div className="flex min-h-0 flex-1">
-      <section className={`flex min-h-0 w-full flex-col border-r border-line md:w-[20rem] md:flex-none ${current ? 'hidden md:flex' : 'flex'}`} aria-label="People">
+      <section className={`flex min-h-0 w-full flex-col border-r border-line md:w-[22rem] md:flex-none ${current ? 'hidden md:flex' : 'flex'}`} aria-label="People">
         <div className="border-b border-line p-3">
           <input className="input" type="search" placeholder="Search name, email or company" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search people" />
-          <div className="mt-3 flex flex-wrap gap-1.5" role="tablist" aria-label="Filter">
-            {PEOPLE_FILTERS.map((f) => (
-              <button
-                key={f.id}
-                type="button"
-                role="tab"
-                aria-selected={filter === f.id}
-                onClick={() => setFilter(f.id)}
-                className={`rounded-full px-2.5 py-1 text-xs transition-colors ${filter === f.id ? 'bg-white text-ink' : f.id === 'attention' && counts.attention ? 'bg-amber-400/15 text-amber-100 hover:text-white' : 'bg-white/[0.05] text-muted hover:text-white'}`}
-              >
-                {f.label} <span className="num opacity-70">{counts[f.id] ?? 0}</span>
-              </button>
-            ))}
+          <div
+            className="-mx-3 -mb-3 mt-2 flex overflow-x-auto overflow-y-hidden px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            role="tablist"
+            aria-label="Filter people"
+          >
+            {PEOPLE_FILTERS.map((f) => {
+              const count = counts[f.id] ?? 0;
+              const active = filter === f.id;
+              const alert = f.id === 'attention' && count > 0;
+              return (
+                <button
+                  key={f.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  title={f.id === 'attention' ? 'New requests and follow-ups due' : undefined}
+                  onClick={() => setFilter(f.id)}
+                  className={`flex flex-none items-center gap-1 whitespace-nowrap border-b-2 px-1.5 py-2 text-[0.8rem] transition-colors ${active ? 'border-accent text-white' : 'border-transparent text-muted hover:text-white'}`}
+                >
+                  {f.label}
+                  <span className={`num rounded-full px-1 text-[0.68rem] ${alert ? 'bg-amber-400 font-semibold text-ink' : 'text-muted-2'}`}>{count}</span>
+                </button>
+              );
+            })}
           </div>
         </div>
         <ul className="min-h-0 flex-1 overflow-y-auto">
