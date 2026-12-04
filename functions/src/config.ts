@@ -5,7 +5,7 @@
  */
 import { defineSecret, defineString } from 'firebase-functions/params';
 
-export const SITE_URL = defineString('SITE_URL', { default: 'https://praxis-rpt.web.app' });
+export const SITE_URL = defineString('SITE_URL', { default: 'https://praxis-rpt.com' });
 export const EMAIL_FROM = defineString('EMAIL_FROM', { default: 'Praxis RPT <hello@praxis-rpt.com>' });
 export const CONTACT_EMAIL = defineString('CONTACT_EMAIL', { default: 'contact@praxis-rpt.com' });
 /** Where new-inquiry alerts go (comma-separated). Admins who tick "Email me new inquiries" are added. */

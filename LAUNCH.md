@@ -54,6 +54,8 @@ Rebuild and redeploy hosting **without** `PUBLIC_INQUIRY_ENDPOINT`. The form ret
 
 ## 2. The branded domain (praxis-rpt.com)
 
+**Connected Dec 4, 2026.** praxis-rpt.com and www (redirecting to it) are custom domains on Firebase Hosting; DNS at Squarespace holds A `@` 199.36.158.100, TXT `@` hosting-site=praxis-rpt and CNAME `www` praxis-rpt.web.app, alongside the Google Workspace and Resend records. The steps below are kept for reference.
+
 Today praxis-rpt.com and www resolve to Squarespace (A records 198.185.159.144/145 and 198.49.23.144/145; nameservers at Squarespace). That is why canonical URLs, the sitemap and robots.txt use the Firebase address until the switch.
 
 1. [ ] In the Firebase console (project `praxis-rpt`), go to Hosting, then Add custom domain. Add `praxis-rpt.com`, then `www.praxis-rpt.com` set to redirect to the apex (or the reverse, but choose one).
