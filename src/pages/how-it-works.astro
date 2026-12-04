@@ -5,6 +5,7 @@ import SectionHead from '../components/SectionHead.astro';
 import MethodologyStrip from '../components/MethodologyStrip.astro';
 import ClosingCTA from '../components/ClosingCTA.astro';
 import { steps, statuses, processNotes } from '../data/steps';
+import { contact } from '../data/site';
 ---
 
 <Base title="How It Works" description="The Prototype Sprint process in eight steps, from first contact to a working prototype you can share. Written requirements are signed off before anything is built or charged.">
@@ -12,7 +13,7 @@ import { steps, statuses, processNotes } from '../data/steps';
     label="How it works"
     title="A process designed so you never pay for a surprise."
     lede="From a few lines about your idea to a working prototype in your hands. You sign off written requirements before we build or charge anything, and every request moves through visible stages in the client portal."
-    primary={{ label: 'Book a discovery call', href: '/contact' }}
+    primary={contact.idea}
     secondary={{ label: 'See pricing', href: '/pricing' }}
   />
 

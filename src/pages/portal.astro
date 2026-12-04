@@ -1,6 +1,6 @@
 ---
 import Base from '../layouts/Base.astro';
-import { site } from '../data/site';
+import { contact, site } from '../data/site';
 ---
 <Base title="Client login" noindex description="Praxis RPT client portal.">
   <section class="glow flex min-h-[100svh] items-center justify-center px-5 py-32">
@@ -13,7 +13,7 @@ import { site } from '../data/site';
       </p>
       <div class="mt-8 flex flex-wrap justify-center gap-3">
         <a href="/" class="btn btn-ghost">Back to the site</a>
-        <a href="/contact" class="btn btn-primary">Send an idea</a>
+        <a href={contact.idea.href} class="btn btn-primary">{contact.idea.label}</a>
       </div>
     </div>
   </section>

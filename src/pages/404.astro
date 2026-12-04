@@ -1,5 +1,6 @@
 ---
 import Base from '../layouts/Base.astro';
+import { contact } from '../data/site';
 ---
 <Base title="Page not found" noindex>
   <section class="glow flex min-h-[100svh] items-center justify-center px-5 py-32 text-center">
@@ -9,7 +10,7 @@ import Base from '../layouts/Base.astro';
       <p class="mt-4 text-muted">The address may be wrong, or the page may have moved.</p>
       <div class="mt-8 flex flex-wrap justify-center gap-3">
         <a href="/" class="btn btn-primary">Go home</a>
-        <a href="/contact" class="btn btn-ghost">Contact us</a>
+        <a href={contact.idea.href} class="btn btn-ghost">{contact.idea.label}</a>
       </div>
     </div>
   </section>

@@ -7,6 +7,7 @@ import PlanTerms from '../components/PlanTerms.astro';
 import MethodologyStrip from '../components/MethodologyStrip.astro';
 import ClosingCTA from '../components/ClosingCTA.astro';
 import { plans, prototypeKinds } from '../data/plans';
+import { contact } from '../data/site';
 
 const sprint = plans[0];
 const partnerships = plans.slice(1);
@@ -17,7 +18,7 @@ const partnerships = plans.slice(1);
     label="Services"
     title="One Sprint to validate an idea. A partnership to keep validating them."
     lede="Every engagement produces the same thing: a working, interactive prototype on realistic synthetic data that your organisation can click through and decide on. The only question is whether you need one or a steady supply."
-    primary={{ label: 'Book a discovery call', href: '/contact' }}
+    primary={contact.idea}
     secondary={{ label: 'Compare pricing', href: '/pricing' }}
   />
 

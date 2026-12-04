@@ -1,6 +1,6 @@
 ---
 import Logo from './Logo.astro';
-import { nav } from '../data/site';
+import { contact, nav } from '../data/site';
 const path = Astro.url.pathname.replace(/\.html$/, '').replace(/\/$/, '') || '/';
 const isActive = (href: string) => path === href || (href !== '/' && path.startsWith(href + '/'));
 ---
@@ -36,7 +36,7 @@ const isActive = (href: string) => path === href || (href !== '/' && path.starts
     </nav>
 
     <div class="flex items-center gap-3">
-      <a href="/contact" class="btn btn-primary btn-sm hidden sm:inline-flex">Book a discovery call</a>
+      <a href={contact.idea.href} class="btn btn-primary btn-sm hidden sm:inline-flex">{contact.idea.label}</a>
       <button
         type="button"
         class="inline-flex h-10 w-10 items-center justify-center rounded-md border border-line-strong text-white lg:hidden"
@@ -83,7 +83,8 @@ const isActive = (href: string) => path === href || (href !== '/' && path.starts
         }
       </nav>
       <div class="mt-auto border-t border-line p-5">
-        <a href="/contact" class="btn btn-primary btn-block">Book a discovery call</a>
+        <a href={contact.idea.href} class="btn btn-primary btn-block">{contact.idea.label}</a>
+        <a href={contact.call.href} class="btn btn-ghost btn-block mt-3">{contact.call.label}</a>
       </div>
     </div>
   </div>

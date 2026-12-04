@@ -4,6 +4,7 @@ import PageHero from '../../components/PageHero.astro';
 import ShowcaseCard from '../../components/ShowcaseCard.astro';
 import ClosingCTA from '../../components/ClosingCTA.astro';
 import { projects, categories, industries } from '../../data/showcase';
+import { contact } from '../../data/site';
 ---
 
 <Base title="Showcase" description="Eight example prototypes, screen by screen: operations, field service, HR, wealth management, computer vision, scenario planning, youth sports and real estate. Concept demonstrations on synthetic data.">
@@ -43,7 +44,7 @@ import { projects, categories, industries } from '../../data/showcase';
   <ClosingCTA
     title="Want one of these for your idea?"
     text="Tell us the problem and who it is for. We will scope a Sprint that shows the part that matters, on synthetic data, within a week of sign-off."
-    primary={{ label: 'Book a discovery call', href: '/contact' }}
+    primary={contact.idea}
     secondary={{ label: 'See Sprint pricing', href: '/pricing' }}
   />
 

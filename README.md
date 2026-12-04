@@ -46,16 +46,21 @@ Pages are in `src/pages/`; shared blocks in `src/components/`.
 The social share image is `public/og.png` (1200×630); icons and the manifest
 are in `public/` too.
 
-## Environment
+## Contact page and inquiries
 
-Copy `.env.example` to `.env`:
+`/contact` offers two ways in: **Tell us your idea** (name, email, the idea;
+company optional) and a **discovery call** (`/contact?intent=call`). Both post
+JSON to the platform's public endpoint, `POST /api/inquiries` in the
+Rapid-Prototype-App, which stores them as ordinary leads in the engineering
+workspace (marked as an idea or a call request), sends the existing emails and
+returns the Cal.com booking link for the call journey. There is no separate
+inquiry store in this repo.
 
-- `PUBLIC_CONTACT_ENDPOINT` — URL the contact form POSTs JSON to. Leave empty and
-  the form falls back to opening a pre-filled email to `contact@praxis-rpt.com`.
-- `PUBLIC_BOOKING_URL` — Cal.com / Calendly embed URL shown after an idea is
-  sent. Leave empty to hide the calendar.
-
-Values are baked in at build time, so rebuild after changing them.
+Copy `.env.example` to `.env` and set `PUBLIC_CONTACT_ENDPOINT` to that
+endpoint; on the platform, add this site's origin to `INQUIRY_ALLOWED_ORIGINS`.
+Without the endpoint the form prepares an email to `contact@praxis-rpt.com`
+instead, and every call CTA reads "Request a discovery call" rather than
+"Book". Values are baked in at build time, so rebuild after changing them.
 
 ## Deploy to Firebase Hosting
 
@@ -76,21 +81,6 @@ firebase deploy --only hosting
 `firebase.json` serves `dist/` with clean URLs (`/services`, not
 `/services.html`), long-lived caching for hashed assets and basic security
 headers. Astro's `404.html` is picked up automatically.
-
-### Optional: contact form backend (Cloud Function)
-
-`functions/` contains a small HTTPS function that stores inquiries in Firestore
-(`leads`), rate-limits by IP, drops honeypot submissions, and queues a
-confirmation email for the Firebase "Trigger Email" extension. It needs the
-Blaze plan.
-
-1. `cd functions && npm install`
-2. Add the rewrite to `firebase.json` under `hosting`:
-   ```json
-   "rewrites": [{ "source": "/api/contact", "function": { "functionId": "contact", "region": "us-central1" } }]
-   ```
-3. Set `PUBLIC_CONTACT_ENDPOINT=/api/contact` in `.env`, rebuild.
-4. `firebase deploy --only functions,firestore:rules,hosting`
 
 ## Client login
 

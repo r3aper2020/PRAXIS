@@ -9,6 +9,7 @@ import ClosingCTA from '../components/ClosingCTA.astro';
 import PricingCalculator from '../components/PricingCalculator';
 import { plans } from '../data/plans';
 import { pricingFaq } from '../data/faq';
+import { contact } from '../data/site';
 
 const calcPlans = plans.filter((p) => p.calc).map((p) => ({ id: p.id, name: p.name, ...p.calc! }));
 
@@ -65,7 +66,7 @@ const faqLd = {
   <ClosingCTA
     title="Not sure which plan fits?"
     text="Tell us about the idea and we will recommend the smallest engagement that answers your question. If it does not need a prototype at all, we will say so."
-    primary={{ label: 'Book a discovery call', href: '/contact' }}
+    primary={contact.idea}
     secondary={{ label: 'Compare services', href: '/services' }}
   />
 </Base>

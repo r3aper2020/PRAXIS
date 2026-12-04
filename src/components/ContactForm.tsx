@@ -1,243 +1,318 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { mountCalInline, type CalEmbed } from '../lib/cal-embed';
+import { intentFromUrl, setIntent, type Intent } from '../lib/contact-intent';
 
-type Stage = 'form' | 'offer' | 'done';
-type Values = {
-  firstName: string;
-  lastName: string;
-  email: string;
-  jobTitle: string;
-  company: string;
-  website: string;
-  interest: string;
-  concept: string;
-  budget: string;
-  timeframe: string;
-  consent: boolean;
+/**
+ * The contact form for both journeys. "Tell us your idea" asks for a name, an
+ * email and a few words; the discovery call asks for a name and an email, then
+ * shows the calendar. Both post to the platform's inquiry endpoint (the same
+ * lead pipeline engineers already work from). Without an endpoint the form
+ * prepares an email instead, and the call is a request, not a booking.
+ */
+
+type Values = { name: string; email: string; company: string; idea: string; topic: string; consent: boolean };
+type Field = keyof Values;
+type Result = { leadId: string; firstName: string; bookingUrl: string | null; viaEmail: boolean; intent: Intent };
+
+const MIN_IDEA = 20;
+const MAX_TEXT = 4000;
+const TIMEOUT_MS = 15000;
+const INTERESTS: Record<string, string> = {
+  sprint: 'prototype_sprint',
+  partner: 'innovation_partner',
+  lab: 'innovation_lab',
+  embedded: 'embedded_innovation',
 };
+const empty: Values = { name: '', email: '', company: '', idea: '', topic: '', consent: false };
+const LABELS: Record<Field, string> = { name: 'Name', email: 'Email', company: 'Company', idea: 'Your idea', topic: 'Topic', consent: 'Consent' };
+const newId = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : undefined);
 
-const INTERESTS = [
-  ['sprint', 'Prototype Sprint'],
-  ['partner', 'Innovation Partner'],
-  ['lab', 'Innovation Lab'],
-  ['embedded', 'Embedded Innovation'],
-  ['unsure', 'Not sure yet'],
-] as const;
-
-const BUDGETS = ['Under $1,000', '$1,000 – $5,000', '$5,000 – $15,000', '$15,000 – $50,000', '$50,000+', 'Undecided'];
-const TIMEFRAMES = ['As soon as possible', 'Within 2 weeks', 'Within a month', 'This quarter', 'Just exploring'];
-
-const initial: Values = {
-  firstName: '', lastName: '', email: '', jobTitle: '', company: '', website: '',
-  interest: '', concept: '', budget: '', timeframe: '', consent: false,
-};
-
-const LABELS: Record<keyof Values, string> = {
-  firstName: 'First name', lastName: 'Last name', email: 'Business email', jobTitle: 'Job title', company: 'Company name',
-  website: 'Company website', interest: 'Service interest', concept: 'Concept description', budget: 'Estimated budget',
-  timeframe: 'Desired timeframe', consent: 'Consent',
-};
-
-function validate(v: Values): Partial<Record<keyof Values, string>> {
-  const e: Partial<Record<keyof Values, string>> = {};
-  if (!v.firstName.trim()) e.firstName = 'Please enter your first name.';
-  if (!v.lastName.trim()) e.lastName = 'Please enter your last name.';
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v.email.trim())) e.email = 'Please enter a valid email address.';
-  if (!v.jobTitle.trim()) e.jobTitle = 'Please enter your job title.';
-  if (!v.company.trim()) e.company = 'Please enter your company name.';
-  if (v.website.trim() && !/^(https?:\/\/)?[\w.-]+\.[a-z]{2,}([/?#].*)?$/i.test(v.website.trim())) e.website = 'That does not look like a website address.';
-  if (!v.interest) e.interest = 'Please choose a service, or “Not sure yet”.';
-  if (v.concept.trim().length < 30) e.concept = `Please describe the concept in at least 30 characters (${v.concept.trim().length}/30).`;
-  if (!v.budget) e.budget = 'Please choose an estimated budget.';
-  if (!v.timeframe) e.timeframe = 'Please choose a timeframe.';
+function validate(v: Values, intent: Intent): Partial<Record<Field, string>> {
+  const e: Partial<Record<Field, string>> = {};
+  if (!v.name.trim()) e.name = 'Please tell us your name.';
+  else if (v.name.trim().length > 120) e.name = 'Please keep your name under 120 characters.';
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v.email.trim()) || v.email.trim().length > 254) e.email = 'Please enter a valid email address.';
+  if (v.company.trim().length > 160) e.company = 'Please keep the company name under 160 characters.';
+  if (intent === 'idea') {
+    const n = v.idea.trim().length;
+    if (n < MIN_IDEA) e.idea = `A few more words, please: at least ${MIN_IDEA} characters (${n}/${MIN_IDEA}).`;
+    else if (n > MAX_TEXT) e.idea = 'Please keep it under 4,000 characters.';
+  } else if (v.topic.trim().length > MAX_TEXT) e.topic = 'Please keep it under 4,000 characters.';
   if (!v.consent) e.consent = 'Please agree so that we can reply to you.';
   return e;
 }
 
-export default function ContactForm({ endpoint, bookingUrl, email }: { endpoint?: string; bookingUrl?: string; email: string }) {
-  const [values, setValues] = useState<Values>(initial);
-  const [errors, setErrors] = useState<Partial<Record<keyof Values, string>>>({});
-  const [touchedSubmit, setTouchedSubmit] = useState(false);
+export default function ContactForm({
+  endpoint,
+  email,
+  callLabel,
+  projectNames,
+}: {
+  endpoint?: string;
+  email: string;
+  callLabel: string;
+  projectNames: Record<string, string>;
+}) {
+  const [intent, setLocalIntent] = useState<Intent>('idea');
+  const [values, setValues] = useState<Values>(empty);
+  const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
+  const [submitted, setSubmitted] = useState(false);
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
-  const [stage, setStage] = useState<Stage>('form');
-  const [booked, setBooked] = useState<{ when?: string } | null>(null);
-  const [viaEmail, setViaEmail] = useState(false);
-  const startedAt = useRef<number>(Date.now());
+  const [result, setResult] = useState<Result | null>(null);
+  const [showCalendar, setShowCalendar] = useState(false);
+  const [booked, setBooked] = useState<{ startTime: string | null } | null>(null);
+  const hints = useRef<{ serviceInterest?: string; project?: string }>({});
+  const renderedAt = useRef(Date.now());
+  const submissionId = useRef<string | undefined>(undefined);
   const honeypot = useRef<HTMLInputElement>(null);
   const summaryRef = useRef<HTMLDivElement>(null);
+  const topRef = useRef<HTMLDivElement>(null);
 
-  // Pre-select from ?interest= and note ?project=
-  const project = useMemo(() => (typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('project') : null), []);
+  // Follow the page's journey switch, and start from the link they followed.
   useEffect(() => {
+    submissionId.current = newId();
     const q = new URLSearchParams(window.location.search);
-    const i = q.get('interest');
-    if (i && INTERESTS.some(([k]) => k === i)) setValues((v) => ({ ...v, interest: i }));
-    if (i === 'walkthrough') {
-      setValues((v) => ({ ...v, interest: 'unsure', concept: project ? `I would like a walkthrough of the ${project.replace(/-/g, ' ')} showcase prototype, and to discuss ` : '' }));
+    const interest = q.get('interest') ?? '';
+    const project = q.get('project') ?? '';
+    if (INTERESTS[interest]) hints.current.serviceInterest = INTERESTS[interest];
+    if (interest === 'walkthrough' && /^[a-z0-9-]{1,80}$/.test(project)) {
+      hints.current.project = project;
+      const name = projectNames[project];
+      if (name) setValues((v) => ({ ...v, topic: `I would like a walkthrough of the ${name} prototype.` }));
     }
-  }, [project]);
-
-  // Listen for Cal.com / Calendly booking events from the embedded calendar
-  useEffect(() => {
-    if (stage !== 'offer') return;
-    const onMsg = (ev: MessageEvent) => {
-      const d = ev.data;
-      if (!d) return;
-      if (d.event === 'calendly.event_scheduled') setBooked({});
-      if (typeof d === 'object' && d.type === 'CAL:bookingSuccessful') {
-        const start = d.data?.booking?.startTime || d.data?.date;
-        setBooked({ when: start ? new Date(start).toLocaleString(undefined, { dateStyle: 'full', timeStyle: 'short' }) : undefined });
-      }
-    };
-    window.addEventListener('message', onMsg);
-    return () => window.removeEventListener('message', onMsg);
-  }, [stage]);
+    setLocalIntent(intentFromUrl());
+    const onIntent = (e: Event) => setLocalIntent((e as CustomEvent<Intent>).detail);
+    window.addEventListener('praxis:intent', onIntent);
+    return () => window.removeEventListener('praxis:intent', onIntent);
+  }, [projectNames]);
 
   useEffect(() => {
-    if (booked) setStage('done');
-  }, [booked]);
+    if (submitted) setErrors(validate(values, intent));
+  }, [intent]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const set = <K extends keyof Values>(k: K, val: Values[K]) => {
-    setValues((v) => ({ ...v, [k]: val }));
-    if (touchedSubmit) setErrors(validate({ ...values, [k]: val }));
+  useEffect(() => {
+    if (result) topRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [result, booked]);
+
+  const set = <K extends Field>(k: K, val: Values[K]) => {
+    const next = { ...values, [k]: val };
+    setValues(next);
+    if (submitted) setErrors(validate(next, intent));
   };
 
   const onSubmit = async (ev: { preventDefault(): void }) => {
     ev.preventDefault();
-    setTouchedSubmit(true);
-    const e = validate(values);
+    if (sending) return;
+    setSubmitted(true);
+    setSendError(null);
+    const e = validate(values, intent);
     setErrors(e);
     if (Object.keys(e).length) {
       requestAnimationFrame(() => summaryRef.current?.focus());
       return;
     }
-    // Bot guards: honeypot and minimum fill time
-    if (honeypot.current?.value || Date.now() - startedAt.current < 3000) {
-      setStage('offer');
+    const firstName = values.name.trim().split(/\s+/)[0];
+    // A filled hidden field means a robot: thank it and send nothing.
+    if (honeypot.current?.value) {
+      setResult({ leadId: 'ok', firstName, bookingUrl: null, viaEmail: false, intent });
       return;
     }
+
+    if (!endpoint) {
+      // No inquiry endpoint configured: prepare the email instead.
+      const text = intent === 'idea' ? values.idea.trim() : values.topic.trim();
+      const body = [`Name: ${values.name.trim()}`, `Email: ${values.email.trim()}`, values.company.trim() ? `Company: ${values.company.trim()}` : '', '', text]
+        .filter((l, i, all) => l !== '' || (i > 0 && all[i - 1] !== ''))
+        .join('\n');
+      const subject = intent === 'call' ? `Discovery call request from ${values.name.trim()}` : `An idea from ${values.name.trim()}`;
+      window.location.href = `mailto:${email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+      setResult({ leadId: 'email', firstName, bookingUrl: null, viaEmail: true, intent });
+      return;
+    }
+
     setSending(true);
-    setSendError(null);
-    const payload = { ...values, project, page: window.location.href, submittedAt: new Date().toISOString() };
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
     try {
-      if (endpoint) {
-        const res = await fetch(endpoint, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-          body: JSON.stringify(payload),
-        });
-        if (!res.ok) throw new Error(`Request failed (${res.status})`);
-      } else {
-        // No endpoint configured yet: open a pre-filled email instead.
-        const body = [
-          `Name: ${values.firstName} ${values.lastName}`,
-          `Email: ${values.email}`,
-          `Title: ${values.jobTitle}`,
-          `Company: ${values.company}${values.website ? ` (${values.website})` : ''}`,
-          `Service interest: ${INTERESTS.find(([k]) => k === values.interest)?.[1] ?? values.interest}`,
-          `Budget: ${values.budget}`,
-          `Timeframe: ${values.timeframe}`,
-          project ? `Showcase project: ${project}` : '',
-          '',
-          'Concept:',
-          values.concept,
-        ].filter((l) => l !== undefined).join('\n');
-        const href = `mailto:${email}?subject=${encodeURIComponent(`Discovery inquiry from ${values.firstName} ${values.lastName} (${values.company})`)}&body=${encodeURIComponent(body)}`;
-        window.location.href = href;
-        setViaEmail(true);
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({
+          intent,
+          name: values.name.trim(),
+          email: values.email.trim(),
+          company: values.company.trim(),
+          idea: intent === 'idea' ? values.idea.trim() : values.topic.trim(),
+          serviceInterest: hints.current.serviceInterest,
+          project: hints.current.project,
+          submissionId: submissionId.current,
+          website_confirm: honeypot.current?.value ?? '',
+          renderedAt: renderedAt.current,
+          consent: true,
+        }),
+        signal: controller.signal,
+      });
+      const data = (await res.json().catch(() => null)) as
+        | { status?: string; message?: string; leadId?: string; firstName?: string; bookingUrl?: string | null; fieldErrors?: Record<string, string[]> }
+        | null;
+      if (res.ok && data?.status === 'success') {
+        setResult({ leadId: data.leadId ?? '', firstName: data.firstName || firstName, bookingUrl: data.bookingUrl ?? null, viaEmail: false, intent });
+        setShowCalendar(intent === 'call');
+        return;
       }
-      setStage('offer');
+      if (data?.fieldErrors) {
+        const fe: Partial<Record<Field, string>> = {};
+        for (const [k, msgs] of Object.entries(data.fieldErrors)) {
+          const field = (k === 'idea' ? (intent === 'idea' ? 'idea' : 'topic') : k) as Field;
+          if (field in LABELS && msgs?.[0]) fe[field] = msgs[0];
+        }
+        if (Object.keys(fe).length) {
+          setErrors(fe);
+          requestAnimationFrame(() => summaryRef.current?.focus());
+          return;
+        }
+      }
+      setSendError(data?.message ?? 'Something went wrong sending this. Please try again in a moment.');
     } catch {
-      setSendError('Something went wrong sending your idea. Please try again, or email us directly.');
+      setSendError('We could not reach our server. Please check your connection and try again.');
     } finally {
+      clearTimeout(timer);
       setSending(false);
     }
   };
 
-  const errList = Object.entries(errors) as [keyof Values, string][];
-  const inputProps = (k: keyof Values) => ({
+  const reset = () => {
+    setValues((v) => ({ ...empty, name: v.name, email: v.email, company: v.company }));
+    setErrors({});
+    setSubmitted(false);
+    setResult(null);
+    setBooked(null);
+    setShowCalendar(false);
+    submissionId.current = newId();
+    renderedAt.current = Date.now();
+  };
+
+  const onBooked = useCallback((startTime: string | null) => setBooked({ startTime }), []);
+
+  /* ------------------------------ After sending ------------------------------ */
+
+  if (result) {
+    const first = result.firstName;
+    const calendarAvailable = !result.viaEmail && !!result.bookingUrl;
+
+    if (booked) {
+      const when = booked.startTime
+        ? new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }).format(new Date(booked.startTime))
+        : null;
+      return (
+        <div ref={topRef} className="scroll-mt-28" role="status" aria-live="polite">
+          <p className="label" style={{ color: '#34d399' }}>Call booked</p>
+          <h2 className="mt-3 text-2xl">You are booked, {first}.</h2>
+          <p className="mt-3 text-muted">
+            {when ? <>Your discovery call is on <span className="text-white">{when}</span>. </> : 'Your discovery call is in the calendar. '}
+            The calendar invite, with the link to join, is on its way to your email. You can reschedule from that invite if anything changes.
+          </p>
+          <div className="mt-6 flex flex-wrap gap-3">
+            <a href="/showcase" className="btn btn-ghost">Explore our work meanwhile</a>
+          </div>
+        </div>
+      );
+    }
+
+    if (result.intent === 'call' && calendarAvailable && showCalendar) {
+      return (
+        <div ref={topRef} className="scroll-mt-28" role="status" aria-live="polite">
+          <p className="label">Request received</p>
+          <h2 className="mt-3 text-2xl sm:text-3xl">Pick a time that suits you, {first}.</h2>
+          <p className="mt-3 text-muted">
+            Choose any 30-minute slot below and the invite goes straight to your email. If none of these times work, reply to the confirmation email we
+            just sent and we will find one together.
+          </p>
+          <CalendarStep bookingUrl={result.bookingUrl!} onBooked={onBooked} />
+        </div>
+      );
+    }
+
+    return (
+      <div ref={topRef} className="scroll-mt-28" role="status" aria-live="polite">
+        <div>
+          <p className="label" style={{ color: '#34d399' }}>{result.viaEmail ? 'Almost there' : 'Received'}</p>
+          {result.viaEmail ? (
+            <>
+              <h2 className="mt-3 text-2xl">Your email is ready to send, {first}.</h2>
+              <p className="mt-3 text-muted">
+                Your email app should have opened with everything filled in. Send it and it reaches our engineers directly. If nothing opened, write to{' '}
+                <a href={`mailto:${email}`} className="link">{email}</a>.
+              </p>
+            </>
+          ) : result.intent === 'call' ? (
+            <>
+              <h2 className="mt-3 text-2xl">Thanks, {first}. Your request is in.</h2>
+              <p className="mt-3 text-muted">We will email you to arrange a time for the call. A confirmation is on its way to your inbox.</p>
+            </>
+          ) : (
+            <>
+              <h2 className="mt-3 text-2xl">Thanks, {first}. We have your idea.</h2>
+              <p className="mt-3 text-muted">A confirmation is on its way to your inbox. Here is what happens next:</p>
+            </>
+          )}
+          {result.intent === 'idea' && (
+            <ol className="mt-5 grid gap-3 text-sm">
+              {[
+                'An engineer reads your idea and replies by email, often with a question or two.',
+                'If a prototype is the right next step, you receive a short written scope to review.',
+                'Nothing is built or charged until you approve it.',
+              ].map((t, i) => (
+                <li key={t} className="flex gap-3">
+                  <span className="num text-xs text-accent mt-0.5">{String(i + 1).padStart(2, '0')}</span>
+                  <span className="text-white/85">{t}</span>
+                </li>
+              ))}
+            </ol>
+          )}
+          <div className="mt-7 flex flex-wrap gap-3">
+            {result.intent === 'idea' && calendarAvailable && (
+              <button type="button" className="btn btn-primary" onClick={() => setShowCalendar(true)} aria-expanded={showCalendar}>
+                Talk it through on a call
+              </button>
+            )}
+            <a href="/showcase" className="btn btn-ghost">Explore our work</a>
+            {result.intent === 'idea' && (
+              <button type="button" className="btn btn-ghost" onClick={reset}>Share another idea</button>
+            )}
+          </div>
+        </div>
+        {result.intent === 'idea' && calendarAvailable && showCalendar && (
+          <div className="mt-8">
+            <h2 className="text-xl">Pick a time for a free 30-minute call.</h2>
+            <p className="mt-2 text-sm text-muted">Optional. We will reply about your idea either way.</p>
+            <CalendarStep bookingUrl={result.bookingUrl!} onBooked={onBooked} />
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  /* --------------------------------- The form -------------------------------- */
+
+  const errList = Object.entries(errors).filter(([, m]) => m) as [Field, string][];
+  const fieldProps = (k: Field) => ({
     id: k,
     name: k,
     'aria-invalid': errors[k] ? true : undefined,
-    'aria-describedby': errors[k] ? `${k}-error` : undefined,
+    'aria-describedby': errors[k] ? `${k}-error` : k === 'idea' || k === 'topic' ? `${k}-hint` : undefined,
   });
-  const Err = ({ k }: { k: keyof Values }) => (errors[k] ? <p id={`${k}-error`} className="error-text">{errors[k]}</p> : null);
-
-  if (stage === 'done') {
-    return (
-      <div className="rounded-xl border border-success/40 bg-success/10 p-6 lg:p-8" role="status" aria-live="polite">
-        <p className="label" style={{ color: '#34d399' }}>Confirmed</p>
-        {booked ? (
-          <>
-            <h2 className="mt-3 text-2xl">You are booked, {values.firstName}.</h2>
-            <p className="mt-3 text-muted">
-              {booked.when ? `We will see you on ${booked.when}.` : 'Your discovery call is in the calendar.'} A confirmation is on its way to {values.email}. We will come with questions and a draft plan.
-            </p>
-          </>
-        ) : (
-          <>
-            <h2 className="mt-3 text-2xl">Thank you, {values.firstName}.</h2>
-            <p className="mt-3 text-muted">
-              {viaEmail
-                ? 'Once your email is sent, we will reply within one business day with a plan to approve, or a question or two first.'
-                : 'We will reply within one business day with a plan to approve, or a question or two first. A confirmation has been sent to your email.'}
-            </p>
-          </>
-        )}
-        <div className="mt-6 flex flex-wrap gap-3">
-          {!booked && bookingUrl && (
-            <button type="button" className="btn btn-ghost" onClick={() => { setStage('offer'); }}>
-              Book a call after all
-            </button>
-          )}
-          <a href="/showcase" className="btn btn-primary">Explore the showcase meanwhile</a>
-        </div>
-      </div>
-    );
-  }
-
-  if (stage === 'offer') {
-    return (
-      <div className="card p-6 lg:p-8" role="status" aria-live="polite">
-        <p className="label">Received</p>
-        <h2 className="mt-3 text-2xl sm:text-3xl">We have your idea, {values.firstName}.</h2>
-        {viaEmail && (
-          <p className="mt-3 text-sm text-muted">
-            Your email draft should have opened. If it did not, write to <a href={`mailto:${email}`} className="link">{email}</a>.
-          </p>
-        )}
-        <h3 className="mt-8 text-xl">Want to talk it through?</h3>
-        <p className="mt-2 text-muted">
-          A 30-minute discovery call is optional. Pick a time below, or skip it and we will send you a plan to approve.
-        </p>
-        {bookingUrl ? (
-          <div className="mt-5 overflow-hidden rounded-lg border border-line bg-white">
-            <iframe
-              title="Book a discovery call"
-              src={bookingUrl}
-              className="h-[640px] w-full"
-              loading="lazy"
-            />
-          </div>
-        ) : (
-          <p className="mt-5 rounded-lg border border-line bg-white/[0.02] p-4 text-sm text-muted">
-            Online booking is not available yet. Reply to our email with a couple of times that suit you and we will confirm one.
-          </p>
-        )}
-        <div className="mt-6 flex flex-wrap gap-3">
-          <button type="button" className="btn btn-primary" onClick={() => { setBooked(null); setStage('done'); }}>
-            Skip the call, just send me the plan
-          </button>
-        </div>
-      </div>
-    );
-  }
+  const Err = ({ k }: { k: Field }) => (errors[k] ? <p id={`${k}-error`} className="error-text">{errors[k]}</p> : null);
+  const isCall = intent === 'call';
+  const submitLabel = isCall ? (endpoint ? 'Continue to pick a time' : callLabel) : 'Submit your idea';
 
   return (
-    <form onSubmit={onSubmit} noValidate className="grid gap-10">
+    <form onSubmit={onSubmit} noValidate className="grid gap-6" aria-label={isCall ? callLabel : 'Tell us your idea'}>
+      <div ref={topRef} className="scroll-mt-28" />
       {errList.length > 0 && (
         <div ref={summaryRef} tabIndex={-1} className="rounded-lg border border-red-400/40 bg-red-400/10 p-4" role="alert">
-          <p className="text-sm font-medium text-white">Please fix the following to send your idea:</p>
+          <p className="text-sm font-medium text-white">Please check the following:</p>
           <ul className="mt-2 grid gap-1 text-sm text-red-200">
             {errList.map(([k, msg]) => (
               <li key={k}>
@@ -248,120 +323,148 @@ export default function ContactForm({ endpoint, bookingUrl, email }: { endpoint?
         </div>
       )}
 
-      <fieldset className="grid gap-5">
-        <legend className="label mb-2">About you</legend>
-        <div className="grid gap-5 sm:grid-cols-2">
-          <div className="field">
-            <label htmlFor="firstName">First name <span className="text-accent">*</span></label>
-            <input className="input" autoComplete="given-name" {...inputProps('firstName')} value={values.firstName} onChange={(e) => set('firstName', e.target.value)} />
-            <Err k="firstName" />
-          </div>
-          <div className="field">
-            <label htmlFor="lastName">Last name <span className="text-accent">*</span></label>
-            <input className="input" autoComplete="family-name" {...inputProps('lastName')} value={values.lastName} onChange={(e) => set('lastName', e.target.value)} />
-            <Err k="lastName" />
-          </div>
+      <div className="grid gap-5 sm:grid-cols-2">
+        <div className="field">
+          <label htmlFor="name">Name</label>
+          <input className="input" autoComplete="name" maxLength={120} {...fieldProps('name')} value={values.name} onChange={(e) => set('name', e.target.value)} />
+          <Err k="name" />
         </div>
         <div className="field">
-          <label htmlFor="email">Business email <span className="text-accent">*</span></label>
-          <input className="input" type="email" autoComplete="email" inputMode="email" {...inputProps('email')} value={values.email} onChange={(e) => set('email', e.target.value)} />
+          <label htmlFor="email">Email</label>
+          <input className="input" type="email" autoComplete="email" inputMode="email" maxLength={254} {...fieldProps('email')} value={values.email} onChange={(e) => set('email', e.target.value)} />
           <Err k="email" />
         </div>
-        <div className="grid gap-5 sm:grid-cols-2">
-          <div className="field">
-            <label htmlFor="jobTitle">Job title <span className="text-accent">*</span></label>
-            <input className="input" autoComplete="organization-title" {...inputProps('jobTitle')} value={values.jobTitle} onChange={(e) => set('jobTitle', e.target.value)} />
-            <Err k="jobTitle" />
-          </div>
-          <div className="field">
-            <label htmlFor="company">Company name <span className="text-accent">*</span></label>
-            <input className="input" autoComplete="organization" {...inputProps('company')} value={values.company} onChange={(e) => set('company', e.target.value)} />
-            <Err k="company" />
-          </div>
-        </div>
-        <div className="field">
-          <label htmlFor="website">Company website <span className="text-muted-2">(optional)</span></label>
-          <input className="input" type="url" inputMode="url" placeholder="https://" autoComplete="url" {...inputProps('website')} value={values.website} onChange={(e) => set('website', e.target.value)} />
-          <Err k="website" />
-        </div>
-      </fieldset>
+      </div>
+      <div className="field">
+        <label htmlFor="company">
+          Company <span className="font-normal text-muted-2">(optional)</span>
+        </label>
+        <input className="input" autoComplete="organization" maxLength={160} {...fieldProps('company')} value={values.company} onChange={(e) => set('company', e.target.value)} />
+        <Err k="company" />
+      </div>
 
-      <fieldset className="grid gap-5">
-        <legend className="label mb-2">About the idea</legend>
+      {isCall ? (
         <div className="field">
-          <label htmlFor="interest">Service interest <span className="text-accent">*</span></label>
-          <select className="input" {...inputProps('interest')} value={values.interest} onChange={(e) => set('interest', e.target.value)}>
-            <option value="">Choose one…</option>
-            {INTERESTS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-          </select>
-          <Err k="interest" />
+          <label htmlFor="topic">
+            Anything we should know before the call? <span className="font-normal text-muted-2">(optional)</span>
+          </label>
+          <textarea
+            className="input"
+            rows={4}
+            maxLength={MAX_TEXT}
+            placeholder="The idea or problem you would like to talk through..."
+            {...fieldProps('topic')}
+            value={values.topic}
+            onChange={(e) => set('topic', e.target.value)}
+          />
+          <p id="topic-hint" className="hint">A sentence or two is plenty. You can also just pick a time.</p>
+          <Err k="topic" />
         </div>
+      ) : (
         <div className="field">
-          <label htmlFor="concept">Describe your concept <span className="text-accent">*</span></label>
+          <label htmlFor="idea">Your idea</label>
           <textarea
             className="input"
             rows={6}
-            placeholder="What is the problem, who has it, and what would you want to see working?"
-            {...inputProps('concept')}
-            value={values.concept}
-            onChange={(e) => set('concept', e.target.value)}
+            maxLength={MAX_TEXT}
+            placeholder="An application you've been thinking about, a workflow you want to improve, or a problem you think software could solve..."
+            {...fieldProps('idea')}
+            value={values.idea}
+            onChange={(e) => set('idea', e.target.value)}
           />
-          <p className="hint">Confidential. We are happy to sign a mutual NDA before discovery.</p>
-          <Err k="concept" />
+          <p id="idea-hint" className="hint">A few sentences is enough. Kept confidential; we are happy to sign an NDA.</p>
+          <Err k="idea" />
         </div>
-        <div className="grid gap-5 sm:grid-cols-2">
-          <div className="field">
-            <label htmlFor="budget">Estimated budget <span className="text-accent">*</span></label>
-            <select className="input" {...inputProps('budget')} value={values.budget} onChange={(e) => set('budget', e.target.value)}>
-              <option value="">Choose one…</option>
-              {BUDGETS.map((b) => <option key={b} value={b}>{b}</option>)}
-            </select>
-            <Err k="budget" />
-          </div>
-          <div className="field">
-            <label htmlFor="timeframe">Desired timeframe <span className="text-accent">*</span></label>
-            <select className="input" {...inputProps('timeframe')} value={values.timeframe} onChange={(e) => set('timeframe', e.target.value)}>
-              <option value="">Choose one…</option>
-              {TIMEFRAMES.map((b) => <option key={b} value={b}>{b}</option>)}
-            </select>
-            <Err k="timeframe" />
-          </div>
-        </div>
-        <div className="field">
-          <label className="flex items-start gap-3 text-sm font-normal text-muted">
-            <input
-              type="checkbox"
-              className="mt-1 h-4 w-4 flex-none accent-[#3b7bff]"
-              {...inputProps('consent')}
-              checked={values.consent}
-              onChange={(e) => set('consent', e.target.checked)}
-            />
-            <span>
-              I agree to be contacted about my inquiry and to the <a href="/privacy" className="link">privacy policy</a>. <span className="text-accent">*</span>
-            </span>
-          </label>
-          <Err k="consent" />
-        </div>
-      </fieldset>
+      )}
 
-      {/* Honeypot: hidden from people, filled by robots */}
+      <div className="field">
+        <label className="flex items-start gap-3 text-sm font-normal text-muted">
+          <input
+            type="checkbox"
+            className="mt-1 h-4 w-4 flex-none accent-[#3b7bff]"
+            {...fieldProps('consent')}
+            checked={values.consent}
+            onChange={(e) => set('consent', e.target.checked)}
+          />
+          <span>
+            I agree to be contacted about this and to the <a href="/privacy" className="link">privacy policy</a>.
+          </span>
+        </label>
+        <Err k="consent" />
+      </div>
+
+      {/* Honeypot: hidden from people, filled by robots. */}
       <div className="absolute -left-[9999px] top-auto h-px w-px overflow-hidden" aria-hidden="true">
-        <label htmlFor="company_fax">Fax</label>
-        <input ref={honeypot} id="company_fax" name="company_fax" type="text" tabIndex={-1} autoComplete="off" />
+        <label htmlFor="website_confirm">Confirm website</label>
+        <input ref={honeypot} id="website_confirm" name="website_confirm" type="text" tabIndex={-1} autoComplete="off" />
       </div>
 
       {sendError && (
         <p className="rounded-lg border border-red-400/40 bg-red-400/10 p-3 text-sm text-red-200" role="alert">
-          {sendError} <a href={`mailto:${email}`} className="underline">{email}</a>
+          {sendError} You can also email <a href={`mailto:${email}`} className="underline">{email}</a>.
         </p>
       )}
 
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-        <button type="submit" className="btn btn-primary" disabled={sending}>
-          {sending ? 'Sending…' : 'Send my idea'}
+      <div className="grid gap-4">
+        <button type="submit" className="btn btn-primary w-full sm:w-auto sm:justify-self-start" disabled={sending} aria-busy={sending}>
+          {sending ? 'Sending…' : submitLabel}
         </button>
-        <p className="text-sm text-muted">No charge until you sign off on the requirements.</p>
+        <ul className="flex flex-wrap gap-x-5 gap-y-1.5 text-xs text-muted" aria-label="Good to know">
+          {['No obligation', 'No payment required', 'No account required'].map((t) => (
+            <li key={t} className="flex items-center gap-2">
+              <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="#3b7bff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 8.5l2.5 2.5L12 5.5" /></svg>
+              {t}
+            </li>
+          ))}
+        </ul>
       </div>
+      {!isCall && (
+        <p className="text-sm text-muted">
+          Ready to talk instead?{' '}
+          <button type="button" className="link" onClick={() => setIntent('call')}>{callLabel}</button>
+        </p>
+      )}
+      {isCall && (
+        <p className="text-sm text-muted">
+          Not ready for a call?{' '}
+          <button type="button" className="link" onClick={() => setIntent('idea')}>Tell us your idea instead</button>
+        </p>
+      )}
     </form>
+  );
+}
+
+/** The Cal.com calendar for the discovery call, attached to this inquiry. */
+function CalendarStep({ bookingUrl, onBooked }: { bookingUrl: string; onBooked: (startTime: string | null) => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [failed, setFailed] = useState(false);
+  const link = useMemo(() => bookingUrl, [bookingUrl]);
+  useEffect(() => {
+    if (!ref.current) return;
+    let embed: CalEmbed | null = null;
+    try {
+      embed = mountCalInline(ref.current, link, onBooked);
+      if (!embed) setFailed(true);
+    } catch {
+      setFailed(true);
+    }
+    return () => embed?.destroy();
+  }, [link, onBooked]);
+  return (
+    <div className="mt-6">
+      {failed ? (
+        <p className="rounded-lg border border-line p-4 text-sm text-muted">
+          The calendar could not load here.{' '}
+          <a href={link} target="_blank" rel="noopener" className="link">Open it in a new tab</a> to pick a time.
+        </p>
+      ) : (
+        <>
+          <div ref={ref} className="min-h-[560px] overflow-hidden rounded-xl border border-line bg-ink-2" />
+          <p className="mt-3 text-xs text-muted-2">
+            Calendar not showing? <a href={link} target="_blank" rel="noopener" className="link">Open it in a new tab</a>.
+          </p>
+        </>
+      )}
+    </div>
   );
 }

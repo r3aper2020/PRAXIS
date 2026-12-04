@@ -99,7 +99,7 @@ export const plans: Plan[] = [
       'Customised agreements and security requirements',
     ],
     cta: 'Talk to us',
-    href: '/contact?interest=embedded',
+    href: '/contact?intent=call&interest=embedded',
     calc: { base: 10000, hours: 80, rate: 125, custom: true },
   },
 ];

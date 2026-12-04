@@ -8,13 +8,14 @@ export const site = {
   secondLine: 'Innovation without the wait.',
   description:
     'Praxis RPT turns business ideas into working, interactive software prototypes in days rather than months. Rapid prototyping as a service, starting at $995.',
-  /** Proof points under the home hero. Keep consistent with plans.ts and the terms page. */
+  /** Proof points under the home hero, value first. The asterisk is explained right under them. */
   facts: [
-    { label: 'Prototype Sprints', value: 'From $995' },
-    { label: 'Typical delivery', value: '3–5 business days' },
-    { label: 'Built by', value: 'Experienced engineers' },
-    { label: 'Source code', value: 'Yours, once paid for' },
+    { value: '$995', label: 'Starting Sprint price' },
+    { value: '3–5 days*', label: 'Typical Sprint delivery' },
+    { value: 'Engineer-built', label: 'Experienced software engineers' },
+    { value: 'Your code', label: 'Ownership upon payment' },
   ],
+  factsNote: '*Business days, for appropriately scoped Prototype Sprints after scope approval.',
 };
 
 export const nav = [
@@ -61,3 +62,18 @@ export const footerColumns = [
     ],
   },
 ];
+
+/**
+ * The two ways to start a conversation (see /contact). The contact form posts
+ * to the platform's inquiry endpoint when PUBLIC_CONTACT_ENDPOINT is set; that
+ * is also what makes direct booking available, so without it the call action
+ * is honestly a request rather than a booking.
+ */
+const contactEndpoint = import.meta.env.PUBLIC_CONTACT_ENDPOINT || '';
+export const contact = {
+  endpoint: contactEndpoint,
+  directBooking: Boolean(contactEndpoint),
+  idea: { label: 'Tell us your idea', href: '/contact' },
+  call: { label: contactEndpoint ? 'Book a discovery call' : 'Request a discovery call', href: '/contact?intent=call' },
+  work: { label: 'Explore our work', href: '/showcase' },
+};

@@ -3,7 +3,7 @@ export const steps = [
     n: '01',
     time: 'Day 0',
     title: 'Tell us your idea',
-    text: 'A few lines through the form is enough. If you already know you want to talk, you can book a discovery call straight away.',
+    text: 'A few lines through the form is enough. If you already know you want to talk, you can ask for a discovery call straight away.',
   },
   {
     n: '02',

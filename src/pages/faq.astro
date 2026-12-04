@@ -3,7 +3,7 @@ import Base from '../layouts/Base.astro';
 import Accordion from '../components/Accordion.astro';
 import ClosingCTA from '../components/ClosingCTA.astro';
 import { faqGroups } from '../data/faq';
-import { site } from '../data/site';
+import { contact, site } from '../data/site';
 
 const all = faqGroups.flatMap((g) => g.items);
 const faqLd = {
@@ -19,7 +19,7 @@ const faqLd = {
       <p class="label" data-reveal>FAQ</p>
       <h1 class="mt-4 text-4xl sm:text-5xl lg:text-[3.5rem]" data-reveal style="--reveal-delay:80ms">Frequently asked questions.</h1>
       <p class="mt-6 max-w-2xl text-lg text-muted" data-reveal style="--reveal-delay:160ms">
-        If your question is not here, <a href="/contact" class="link">book a call</a> or email <a href={`mailto:${site.email}`} class="link">{site.email}</a>.
+        If your question is not here, <a href={contact.call.href} class="link">{contact.call.label.toLowerCase()}</a> or email <a href={`mailto:${site.email}`} class="link">{site.email}</a>.
       </p>
     </div>
   </section>

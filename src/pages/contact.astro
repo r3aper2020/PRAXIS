@@ -1,57 +1,108 @@
 ---
 import Base from '../layouts/Base.astro';
 import ContactForm from '../components/ContactForm';
-import { steps } from '../data/steps';
-import { site } from '../data/site';
+import { contact, site } from '../data/site';
+import { projects } from '../data/showcase';
 
-const endpoint = import.meta.env.PUBLIC_CONTACT_ENDPOINT || '';
-const bookingUrl = import.meta.env.PUBLIC_BOOKING_URL || '';
-const next = steps.slice(0, 3);
+/**
+ * Two ways to start a conversation. "Tell us your idea" is the default; the
+ * discovery call is one click away (or ?intent=call). The intro for each is
+ * rendered here and switched with <html data-intent>, which an inline script
+ * sets before the page paints, so a call link never flashes the idea copy.
+ */
+const projectNames = Object.fromEntries(projects.map((p) => [p.slug, p.name]));
+const callTopics = [
+  'Your idea or the business problem behind it',
+  'Possible solutions and their technical feasibility',
+  'What a prototype could help you explore',
+  'Sensible scope, pricing and next steps',
+];
 ---
 
-<Base title="Book a Discovery Call" description="Tell Praxis RPT about the idea you want to see working. Share a few details and we will send you a plan to approve. No cost, no obligation, and nothing charged before sign-off.">
-  <section class="glow relative pt-36 pb-10 lg:pt-44 lg:pb-14">
-    <div class="wrap">
-      <div class="max-w-3xl">
-        <p class="label" data-reveal>Discovery inquiry</p>
-        <h1 class="mt-4 text-4xl sm:text-5xl lg:text-[3.5rem]" data-reveal style="--reveal-delay:80ms">Tell us about the idea you want to see working.</h1>
-        <p class="mt-6 text-lg text-muted" data-reveal style="--reveal-delay:160ms">
-          Share a few details and we will send you a plan to approve. A call is optional. There is no cost and no obligation at this stage.
-        </p>
-      </div>
-    </div>
-  </section>
+<Base
+  title="Tell us your idea"
+  description="Tell Praxis RPT about an idea or a problem you think software could solve, or book a free 30-minute discovery call. No obligation, no payment and no account required."
+>
+  <script is:inline>
+    (function () {
+      var q = new URLSearchParams(location.search);
+      document.documentElement.dataset.intent = q.get('intent') === 'call' || q.get('interest') === 'walkthrough' ? 'call' : 'idea';
+    })();
+  </script>
 
-  <section class="pb-24">
-    <div class="wrap grid gap-12 lg:grid-cols-[3fr_2fr] lg:gap-16">
-      <div class="relative" data-reveal>
-        <ContactForm client:load endpoint={endpoint} bookingUrl={bookingUrl} email={site.email} />
-      </div>
-      <aside class="lg:sticky lg:top-24 lg:self-start" data-reveal style="--reveal-delay:120ms">
-        <div class="card p-6">
-          <p class="label">What happens next</p>
-          <ol class="mt-5 grid gap-5">
+  <section class="glow relative pt-24 pb-20 sm:pt-32 lg:pt-40 lg:pb-32">
+    <div class="wrap grid gap-8 sm:gap-12 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:gap-20">
+      <div class="lg:sticky lg:top-28 lg:self-start">
+        <div class="inline-flex rounded-lg border border-line-strong bg-white/[0.03] p-1" role="group" aria-label="How would you like to start?">
+          <button type="button" class="intent-btn" data-intent-btn="idea">Tell us your idea</button>
+          <button type="button" class="intent-btn" data-intent-btn="call">{contact.call.label.replace(' discovery', '')}</button>
+        </div>
+
+        <div class="intro-idea mt-7 sm:mt-10">
+          <p class="label">Start a conversation</p>
+          <h1 class="mt-3 text-[2.1rem] leading-[1.08] sm:mt-4 sm:text-5xl">Every great product starts with an idea.</h1>
+          <p class="mt-4 text-base text-muted sm:mt-6 sm:text-lg">
+            Tell us what you're thinking. Whether it's a fully formed concept or a problem you're trying to solve, we'll help you explore what's possible.
+          </p>
+          <p class="mt-4 text-sm text-muted-2 sm:mt-6">
+            You don't need a budget, a timeline or a technical spec. Working those out with you is part of what we do.
+          </p>
+        </div>
+
+        <div class="intro-call mt-7 sm:mt-10">
+          <p class="label">Free 30-minute call</p>
+          <h1 class="mt-3 text-[2.1rem] leading-[1.08] sm:mt-4 sm:text-5xl">Let's talk through your idea.</h1>
+          <p class="mt-4 text-base text-muted sm:mt-6 sm:text-lg">
+            A conversation with one of our engineers. There is no commitment to buy anything.
+          </p>
+          <p class="mt-6 label-muted sm:mt-8">We can cover</p>
+          <ul class="mt-4 border-t border-line">
             {
-              next.map((s) => (
-                <li class="flex gap-4">
-                  <span class="num mt-0.5 text-sm text-accent">{s.n}</span>
-                  <div>
-                    <p class="font-display text-base text-white">{s.title}</p>
-                    <p class="mt-0.5 font-mono text-[0.65rem] uppercase tracking-[0.14em] text-muted-2">{s.time}</p>
-                    <p class="mt-1.5 text-sm text-muted">{s.text}</p>
-                  </div>
+              callTopics.map((t) => (
+                <li class="flex items-start gap-3 border-b border-line py-2.5 text-sm text-white/85 sm:py-3">
+                  <span class="mt-2 h-1 w-1 flex-none rounded-full bg-accent" aria-hidden="true" />
+                  {t}
                 </li>
               ))
             }
-          </ol>
-          <a href="/how-it-works" class="link mt-6 inline-block text-sm">See the full process →</a>
+          </ul>
         </div>
-        <div class="card mt-4 p-6">
-          <p class="label-muted">Prefer email?</p>
-          <a href={`mailto:${site.email}`} class="mt-2 inline-block font-display text-lg text-white hover:text-accent">{site.email}</a>
-          <p class="mt-2 text-sm text-muted">We reply within one business day.</p>
-        </div>
-      </aside>
+
+        <p class="mt-10 hidden text-sm text-muted lg:block">
+          Prefer email? <a href={`mailto:${site.email}`} class="link">{site.email}</a>
+        </p>
+      </div>
+
+      <div class="card p-5 sm:p-8">
+        <ContactForm client:load endpoint={contact.endpoint} email={site.email} callLabel={contact.call.label} projectNames={projectNames} />
+      </div>
     </div>
   </section>
+
+  <script>
+    import { setIntent, type Intent } from '../lib/contact-intent';
+    const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-intent-btn]'));
+    const sync = () => {
+      const current = document.documentElement.dataset.intent ?? 'idea';
+      buttons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.intentBtn === current)));
+    };
+    buttons.forEach((b) => b.addEventListener('click', () => setIntent(b.dataset.intentBtn as Intent)));
+    window.addEventListener('praxis:intent', sync);
+    sync();
+  </script>
 </Base>
+
+<style>
+  .intent-btn {
+    border-radius: 0.375rem;
+    padding: 0.5rem 0.9rem;
+    font-size: 0.875rem;
+    color: var(--color-muted);
+    transition: background-color 0.2s, color 0.2s;
+    cursor: pointer;
+  }
+  .intent-btn:hover { color: #fff; }
+  .intent-btn[aria-pressed='true'] { background: var(--color-accent); color: #fff; }
+  :global(html[data-intent='call']) .intro-idea,
+  :global(html:not([data-intent='call'])) .intro-call { display: none; }
+</style>
