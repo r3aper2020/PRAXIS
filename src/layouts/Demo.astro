@@ -1,0 +1,32 @@
+---
+import '@fontsource-variable/inter';
+import '../styles/global.css';
+import { site } from '../data/site';
+
+/**
+ * Full-screen shell for interactive demonstrations: no site header, footer or
+ * smooth scrolling, so the demo behaves like the application it shows. Demos
+ * are kept out of search results (the showcase page describes them instead).
+ */
+interface Props { title: string; description: string; canonicalPath: string }
+const { title, description, canonicalPath } = Astro.props;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title} — {site.name}</title>
+    <meta name="description" content={description} />
+    <meta name="robots" content="noindex" />
+    <link rel="canonical" href={new URL(canonicalPath, site.url).toString()} />
+    <meta name="theme-color" content="#05080e" />
+    <link rel="icon" href="/favicon.ico" sizes="48x48" />
+    <link rel="icon" href="/icon-32.png" type="image/png" sizes="32x32" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  </head>
+  <body class="bg-slate-100 text-slate-900 antialiased" style="color-scheme: light">
+    <slot />
+  </body>
+</html>

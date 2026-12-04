@@ -7,6 +7,7 @@ import visionforge from '../assets/showcase/visionforge.png';
 import scenariolab from '../assets/showcase/scenariolab.png';
 import cheerconnect from '../assets/showcase/cheerconnect.png';
 import realtorpro from '../assets/showcase/realtorpro.png';
+import requestManager from '../assets/showcase/operations-request-manager.png';
 
 export type Project = {
   slug: string;
@@ -22,9 +23,73 @@ export type Project = {
   capabilities: string[];
   tags: string[];
   image: ImageMetadata;
+  /** What stakeholders could learn by trying it. */
+  validates: string[];
+  /** The decision someone could make after experiencing it. */
+  decision: string;
+  /** How big the concept is, in plain terms (no prices or estimates). */
+  scope: Scope;
+  /** An interactive demonstration anyone can open, when there is one. */
+  demo?: string;
+  featured?: boolean;
+};
+
+export type Scope = 'sprint' | 'larger' | 'partnership';
+
+/**
+ * Plain-language sizes, so a visitor can tell a single Sprint from a bigger
+ * concept. These describe breadth only; actual scope, price and timing are
+ * always agreed in writing before anything is approved.
+ */
+export const scopes: Record<Scope, { label: string; note: string }> = {
+  sprint: {
+    label: 'Sprint-sized',
+    note: 'One focused workflow on a handful of connected screens: the kind of scope a single Prototype Sprint covers.',
+  },
+  larger: {
+    label: 'Larger concept',
+    note: 'Several connected workflows. A concept this size is usually explored over more than one Sprint, starting with the workflow that matters most.',
+  },
+  partnership: {
+    label: 'Partnership-scale',
+    note: 'A platform spanning several teams. Organizations typically grow something like this through an ongoing innovation partnership, one workflow at a time.',
+  },
 };
 
 export const projects: Project[] = [
+  {
+    slug: 'operations-request-manager',
+    name: 'Operations Request Manager',
+    industry: 'Manufacturing and operations',
+    category: 'Internal tools',
+    kind: 'Prototype Sprint example',
+    tagline: 'One focused workflow for internal operational requests',
+    summary:
+      'A fictional manufacturer sees every internal request in one place, finds and opens any of them, updates status and priority, and raises new ones. Built to the scope of a single Prototype Sprint, and you can try it.',
+    problem:
+      'Requests for repairs, equipment, supplies and safety fixes arrive by email, in spreadsheets and in chat. Nobody can see what is open, what is urgent or who owns it, and managers hear about overdue work when someone complains.',
+    prototype:
+      'The Operations Request Manager shows an overview of open, waiting and overdue work, a searchable request list with filters, a request detail view with its history, status and priority updates, and a form for raising a new request. It runs on synthetic requests for a fictional company.',
+    screens: 'Overview, request list with search and filters, request detail, and new request form.',
+    capabilities: [
+      'Overview of open, in-progress, waiting and overdue requests',
+      'Search and filters by status, priority and team',
+      'Request detail with its activity history',
+      'Status and priority updates',
+      'Raising a new request',
+    ],
+    tags: ['Internal tool', 'Operations', 'Workflow', 'Dashboard'],
+    image: requestManager,
+    validates: [
+      'Whether one shared list gives managers the visibility they lack today',
+      'Whether staff could raise and update requests without training',
+      'Which statuses, priorities and teams the real process needs',
+    ],
+    decision: 'Whether a centralized request system is worth funding as a production application, and what it would need beyond this one workflow.',
+    scope: 'sprint',
+    demo: '/demo/request-manager',
+    featured: true,
+  },
   {
     slug: 'hyperion-ops',
     name: 'Hyperion Ops',
@@ -42,6 +107,13 @@ export const projects: Project[] = [
     capabilities: ['Mission planning and timeline tracking', 'Asset status and utilisation', 'Personnel availability', 'Inventory, reorder levels and supply forecasting', 'Map-based activity view'],
     tags: ['Dashboard', 'Logistics', 'Resource planning', 'Mapping'],
     image: hyperion,
+    validates: [
+      'Whether one operating picture answers the questions leadership asks every morning',
+      'Which readiness and supply figures planners need side by side',
+      'How missions, assets and stock should connect before any integration is funded',
+    ],
+    decision: 'Whether to fund integration with existing logistics and personnel systems, and which area to build first.',
+    scope: 'partnership',
   },
   {
     slug: 'fieldpilot',
@@ -60,6 +132,13 @@ export const projects: Project[] = [
     capabilities: ['Job intake and scheduling', 'Technician dispatch and availability', 'Job checklists and status updates', 'Customer and invoice records', 'Revenue and utilisation reporting'],
     tags: ['SaaS', 'Scheduling', 'Dispatch', 'Invoicing'],
     image: fieldpilot,
+    validates: [
+      'Whether dispatchers can plan a day faster from one board than from calls and texts',
+      'Whether technicians would use job checklists and photos in the field',
+      'Whether the request-to-invoice loop is complete enough to sell or to run in-house',
+    ],
+    decision: 'Whether the concept is worth building as a commercial product, or as an internal tool first.',
+    scope: 'larger',
   },
   {
     slug: 'peopleops',
@@ -78,6 +157,13 @@ export const projects: Project[] = [
     capabilities: ['Employee directory and org structure', 'Onboarding task tracking', 'Time-off requests, approvals and balances', 'Review cycles and goals', 'Manager and HR dashboards'],
     tags: ['Internal tool', 'HR', 'Workflow', 'Approvals'],
     image: peopleops,
+    validates: [
+      'Whether managers and HR staff can find what they need without asking someone',
+      'Whether onboarding checklists catch the steps that get missed today',
+      'Which parts should replace spreadsheets first, and which can wait',
+    ],
+    decision: 'Whether to build a custom platform, buy an off-the-shelf HR system, or start with one module.',
+    scope: 'partnership',
   },
   {
     slug: 'crestview-capital',
@@ -96,6 +182,13 @@ export const projects: Project[] = [
     capabilities: ['Client and household records', 'Portfolio allocation and performance views', 'Risk profile and drift indicators', 'Meeting preparation and notes', 'Firm-level book overview'],
     tags: ['Finance', 'Dashboard', 'Analytics', 'Client management'],
     image: crestview,
+    validates: [
+      'Whether one client view is enough for an advisor to prepare a review meeting',
+      'Which drift and risk indicators advisors would trust and act on',
+      'What firm leadership needs to see across the whole client book',
+    ],
+    decision: 'Whether to invest in connecting the workspace to real portfolio and client data.',
+    scope: 'larger',
   },
   {
     slug: 'visionforge',
@@ -114,6 +207,13 @@ export const projects: Project[] = [
     capabilities: ['Dataset versioning and class distribution', 'Annotation workflow tracking', 'Experiment and model-run comparison', 'Sample browsing and filtering', 'Team activity overview'],
     tags: ['AI/ML', 'Data tooling', 'Research', 'Analytics'],
     image: visionforge,
+    validates: [
+      'Whether researchers can trace which dataset version trained which model',
+      'Whether annotation progress is visible enough to manage labelling work',
+      'Which views belong in an internal tool, and which in an existing ML platform',
+    ],
+    decision: 'Whether to build the tooling in-house, extend an existing platform, or keep working as today.',
+    scope: 'larger',
   },
   {
     slug: 'scenariolab',
@@ -132,6 +232,13 @@ export const projects: Project[] = [
     capabilities: ['Driver-based planning model', 'Scenario creation and comparison', 'Revenue, cost and headcount projections', 'Sensitivity analysis', 'Board-ready summary views'],
     tags: ['Planning', 'Simulation', 'Finance', 'Business intelligence'],
     image: scenariolab,
+    validates: [
+      'Whether leadership can explore what-if questions live instead of waiting a week',
+      'Which drivers and assumptions the planning model really needs',
+      'Whether side-by-side scenarios make board conversations easier',
+    ],
+    decision: 'Whether to replace the planning spreadsheet with a maintained planning tool.',
+    scope: 'larger',
   },
   {
     slug: 'cheerconnect',
@@ -150,6 +257,13 @@ export const projects: Project[] = [
     capabilities: ['Schedules, events and RSVPs', 'Rosters and athlete profiles', 'Fee tracking and payment status', 'Announcements and messaging', 'Coach and parent views'],
     tags: ['Mobile', 'Consumer', 'Scheduling', 'Payments'],
     image: cheerconnect,
+    validates: [
+      'Whether coaches and parents would use one app instead of group chats and forms',
+      'Whether schedules, RSVPs and fees belong in the same place',
+      'Which features a first release needs to win over a league',
+    ],
+    decision: 'Whether the app is worth building for one league, or as a product for many.',
+    scope: 'larger',
   },
   {
     slug: 'realtorpro',
@@ -168,8 +282,43 @@ export const projects: Project[] = [
     capabilities: ['Listing management and activity', 'Client pipeline and stages', 'Showing scheduling', 'Follow-up tasks and reminders', 'Broker pipeline overview'],
     tags: ['Mobile', 'CRM', 'Real estate', 'Scheduling'],
     image: realtorpro,
+    validates: [
+      'Whether agents can run their day from a phone with listings, clients and showings together',
+      'Whether daily follow-up tasks keep leads from slipping',
+      'What pipeline view a broker needs without a weekly call',
+    ],
+    decision: 'Whether the brokerage should build its own agent workspace or keep combining separate tools.',
+    scope: 'larger',
   },
 ];
 
-export const categories = Array.from(new Set(projects.map((p) => p.category)));
-export const industries = Array.from(new Set(projects.map((p) => p.industry)));
+/** The Sprint example shown first on the showcase. */
+export const featuredProject = projects.find((p) => p.featured)!;
+/** Everything else, which the showcase grid lists and filters. */
+export const otherProjects = projects.filter((p) => !p.featured);
+export const categories = Array.from(new Set(otherProjects.map((p) => p.category)));
+export const industries = Array.from(new Set(otherProjects.map((p) => p.industry)));
+
+/**
+ * What the featured example says about a Prototype Sprint. Illustrative only:
+ * it mirrors the Sprint terms in plans.ts and never states hours or margins.
+ */
+export const sprintExample = {
+  request: 'We want to explore a centralized system for tracking internal operational requests before investing in a full application.',
+  scope: [
+    'One focused business workflow: raising, finding and updating internal requests',
+    'A small set of connected screens: overview, request list, request detail and new request',
+    'Working interactions: search, filters, status and priority changes, new requests',
+    'Realistic synthetic data for a fictional company',
+    'One minor revision cycle and a demo walkthrough, as in every Sprint',
+  ],
+  evaluate: [
+    'Whether the workflow matches how requests really arrive and get handled',
+    'Whether employees could find their way around it without training',
+    'Whether leadership gets the visibility it needs',
+    'Whether the idea is worth developing further',
+  ],
+  excluded: ['Sign-in and permissions', 'Connections to email or other business systems', 'Notifications', 'A production database, hosting and security hardening'],
+  note:
+    'This is an illustrative example, not a quote. Every Sprint is scoped individually: scope, price and delivery date are agreed in writing before you approve anything, and features that look similar can need more or less work.',
+};

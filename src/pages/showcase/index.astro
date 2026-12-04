@@ -1,24 +1,81 @@
 ---
+import { Picture } from 'astro:assets';
 import Base from '../../layouts/Base.astro';
 import PageHero from '../../components/PageHero.astro';
 import ShowcaseCard from '../../components/ShowcaseCard.astro';
 import ClosingCTA from '../../components/ClosingCTA.astro';
-import { projects, categories, industries } from '../../data/showcase';
+import { featuredProject as f, otherProjects, categories, industries, scopes, sprintExample } from '../../data/showcase';
 import { contact } from '../../data/site';
 ---
 
-<Base title="Showcase" description="Eight example prototypes, screen by screen: operations, field service, HR, wealth management, computer vision, scenario planning, youth sports and real estate. Concept demonstrations on synthetic data.">
+<Base title="Showcase" description="See what an idea can become: functional software concepts on synthetic data, including an interactive example of what a single Prototype Sprint can deliver.">
   <PageHero
     label="Showcase"
-    title="Prototype concepts, screen by screen."
-    lede="Most of these examples are partnership-sized: several screens, several workflows. A single Prototype Sprint would build one clearly defined part of something like them, enough to answer the question that matters."
+    title="See what an idea can become."
+    lede="Explore functional software concepts that demonstrate how businesses can validate ideas, improve operations and explore new opportunities before committing to full development."
   />
 
-  <section class="section rule pt-10 lg:pt-12">
+  <section class="rule pb-4">
     <div class="wrap">
-      <div class="flex flex-col gap-4 border-b border-line pb-6 md:flex-row md:items-center md:justify-between" data-reveal>
+      <p class="max-w-3xl pt-6 text-sm text-muted-2">
+        Every project here is a fictional concept built on synthetic data to show what we can build. None of them is a client engagement, and no
+        company named here is real.
+      </p>
+    </div>
+  </section>
+
+  <!-- Featured: what a single Sprint looks like, and the demo to try -->
+  <section class="section pt-10 lg:pt-14" aria-labelledby="featured-h">
+    <div class="wrap grid items-center gap-10 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-14">
+      <div data-reveal>
+        <p class="label">{scopes[f.scope].label} example</p>
+        <h2 id="featured-h" class="mt-3 text-3xl sm:text-4xl">{f.name}</h2>
+        <p class="mt-4 text-lg text-muted">{f.summary}</p>
+        <ul class="mt-6 border-t border-line">
+          {
+            sprintExample.scope.slice(0, 4).map((item) => (
+              <li class="flex items-start gap-3 border-b border-line py-2.5 text-sm text-white/85">
+                <span class="mt-2 h-1 w-1 flex-none rounded-full bg-accent" aria-hidden="true" />
+                {item}
+              </li>
+            ))
+          }
+        </ul>
+        <div class="mt-8 flex flex-wrap gap-3">
+          <a href={f.demo} class="btn btn-primary">Explore the demo</a>
+          <a href={`/showcase/${f.slug}`} class="btn btn-ghost">See what's included</a>
+        </div>
+        <p class="mt-4 text-xs text-muted-2">No sign-in. Fictional company and data; anything you change stays in your browser.</p>
+      </div>
+      <a href={f.demo} class="card card-hover group block overflow-hidden p-1.5" data-reveal style="--reveal-delay:100ms" aria-label={`Open the ${f.name} demo`}>
+        <Picture
+          src={f.image}
+          formats={['avif']}
+          fallbackFormat="webp"
+          widths={[720, 1200, 1672]}
+          sizes="(min-width: 1024px) 680px, 100vw"
+          alt={`${f.name} prototype: ${f.screens}`}
+          class="w-full rounded-lg"
+          loading="eager"
+        />
+      </a>
+    </div>
+  </section>
+
+  <section class="section rule pt-12 lg:pt-16">
+    <div class="wrap">
+      <div class="max-w-3xl" data-reveal>
+        <p class="label">Larger concepts</p>
+        <h2 class="mt-3 text-3xl sm:text-4xl">Bigger ideas, screen by screen.</h2>
+        <p class="mt-4 text-muted">
+          These go beyond a single Sprint: each shows several connected workflows. A real engagement would usually start with the one workflow that
+          matters most, then grow over further Sprints or a partnership.
+        </p>
+      </div>
+
+      <div class="mt-10 flex flex-col gap-4 border-b border-line pb-6 md:flex-row md:items-center md:justify-between" data-reveal>
         <p class="num text-sm text-muted">
-          <span data-count>{projects.length}</span> projects · concept demonstrations, synthetic data
+          <span data-count>{otherProjects.length}</span> concepts · fictional, synthetic data
         </p>
         <div class="flex flex-wrap gap-3">
           <label class="sr-only" for="filter-category">Category</label>
@@ -35,17 +92,17 @@ import { contact } from '../../data/site';
       </div>
 
       <div class="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3" data-grid>
-        {projects.map((p, i) => <ShowcaseCard project={p} index={i} />)}
+        {otherProjects.map((p, i) => <ShowcaseCard project={p} index={i} />)}
       </div>
       <p class="mt-10 hidden text-center text-muted" data-empty>No examples match those filters yet. <button type="button" class="link" data-reset>Clear filters</button></p>
     </div>
   </section>
 
   <ClosingCTA
-    title="Want one of these for your idea?"
-    text="Tell us the problem and who it is for. We will scope a Sprint that shows the part that matters, on synthetic data, within a week of sign-off."
+    title="Have a similar idea?"
+    text="Tell us the problem and who it is for. We will suggest the smallest piece worth prototyping first, and agree the scope and price in writing before anything is built."
     primary={contact.idea}
-    secondary={{ label: 'See Sprint pricing', href: '/pricing' }}
+    secondary={{ label: 'Explore Prototype Sprints', href: '/services#sprint' }}
   />
 
   <script>

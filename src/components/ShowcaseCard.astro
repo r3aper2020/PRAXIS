@@ -1,6 +1,6 @@
 ---
 import { Picture } from 'astro:assets';
-import type { Project } from '../data/showcase';
+import { scopes, type Project } from '../data/showcase';
 interface Props { project: Project; index?: number }
 const { project, index = 0 } = Astro.props;
 ---
@@ -30,6 +30,10 @@ const { project, index = 0 } = Astro.props;
     <h3 class="mt-2 text-xl">{project.name}</h3>
     <p class="mt-1 text-sm font-medium text-accent">{project.tagline}</p>
     <p class="mt-3 line-clamp-2 text-sm text-muted">{project.summary}</p>
-    <p class="mt-auto pt-5 text-xs text-muted-2">{project.kind}</p>
+    <p class="mt-auto flex items-center gap-2 pt-5 text-xs text-muted-2">
+      <span class="whitespace-nowrap font-mono uppercase tracking-[0.12em] text-muted">{scopes[project.scope].label}</span>
+      <span aria-hidden="true">·</span>
+      <span>{project.kind}</span>
+    </p>
   </div>
 </a>

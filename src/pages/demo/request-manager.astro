@@ -1,0 +1,17 @@
+---
+import Demo from '../../layouts/Demo.astro';
+import RequestManager from '../../demos/request-manager/RequestManager';
+---
+
+<Demo
+  title="Operations Request Manager demo"
+  description="An interactive Prototype Sprint demonstration: a fictional manufacturer's internal request workflow on synthetic data. No sign-in; changes stay in your browser."
+  canonicalPath="/demo/request-manager"
+>
+  <RequestManager client:only="react">
+    <div slot="fallback" class="grid min-h-[100dvh] place-items-center bg-slate-100 text-sm text-slate-500">Loading the demo…</div>
+  </RequestManager>
+  <noscript>
+    <p style="padding:2rem;font-family:sans-serif">This demonstration needs JavaScript. <a href="/showcase/operations-request-manager">Read about it instead.</a></p>
+  </noscript>
+</Demo>

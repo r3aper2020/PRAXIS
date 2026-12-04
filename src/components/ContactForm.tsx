@@ -62,6 +62,8 @@ export default function ContactForm({
   const [result, setResult] = useState<Result | null>(null);
   const [showCalendar, setShowCalendar] = useState(false);
   const [booked, setBooked] = useState<{ startTime: string | null } | null>(null);
+  // The showcase concept they came from, if any (?project=...). Sent with the inquiry as context.
+  const [concept, setConcept] = useState<string | null>(null);
   const hints = useRef<{ serviceInterest?: string; project?: string }>({});
   const renderedAt = useRef(Date.now());
   const submissionId = useRef<string | undefined>(undefined);
@@ -76,10 +78,11 @@ export default function ContactForm({
     const interest = q.get('interest') ?? '';
     const project = q.get('project') ?? '';
     if (INTERESTS[interest]) hints.current.serviceInterest = INTERESTS[interest];
-    if (interest === 'walkthrough' && /^[a-z0-9-]{1,80}$/.test(project)) {
+    if (/^[a-z0-9-]{1,80}$/.test(project)) {
       hints.current.project = project;
       const name = projectNames[project];
-      if (name) setValues((v) => ({ ...v, topic: `I would like a walkthrough of the ${name} prototype.` }));
+      if (name) setConcept(name);
+      if (name && interest === 'walkthrough') setValues((v) => ({ ...v, topic: `I would like a walkthrough of the ${name} prototype.` }));
     }
     setLocalIntent(intentFromUrl());
     const onIntent = (e: Event) => setLocalIntent((e as CustomEvent<Intent>).detail);
@@ -122,7 +125,7 @@ export default function ContactForm({
     if (!endpoint) {
       // No inquiry endpoint configured: prepare the email instead.
       const text = intent === 'idea' ? values.idea.trim() : values.topic.trim();
-      const body = [`Name: ${values.name.trim()}`, `Email: ${values.email.trim()}`, values.company.trim() ? `Company: ${values.company.trim()}` : '', '', text]
+      const body = [`Name: ${values.name.trim()}`, `Email: ${values.email.trim()}`, values.company.trim() ? `Company: ${values.company.trim()}` : '', concept ? `Showcase concept: ${concept}` : '', '', text]
         .filter((l, i, all) => l !== '' || (i > 0 && all[i - 1] !== ''))
         .join('\n');
       const subject = intent === 'call' ? `Discovery call request from ${values.name.trim()}` : `An idea from ${values.name.trim()}`;
@@ -305,6 +308,21 @@ export default function ContactForm({
   });
   const Err = ({ k }: { k: Field }) => (errors[k] ? <p id={`${k}-error`} className="error-text">{errors[k]}</p> : null);
   const isCall = intent === 'call';
+  const conceptNote = concept && (
+    <p className="text-sm text-muted">
+      About the <span className="text-white">{concept}</span> concept from our showcase.{' '}
+      <button
+        type="button"
+        className="link"
+        onClick={() => {
+          setConcept(null);
+          hints.current.project = undefined;
+        }}
+      >
+        Remove
+      </button>
+    </p>
+  );
   const submitLabel = isCall ? (endpoint ? 'Continue to pick a time' : callLabel) : 'Submit your idea';
 
   return (
@@ -323,6 +341,7 @@ export default function ContactForm({
         </div>
       )}
 
+      {conceptNote}
       <div className="grid gap-5 sm:grid-cols-2">
         <div className="field">
           <label htmlFor="name">Name</label>
