@@ -96,11 +96,11 @@ function ClientPlan({ inquiry: i, onEmail, onTab, onApproved }: Props & { onAppr
     }
   };
 
-  const draft = async (withGuidance = '') => {
+  const draft = async (withGuidance = '', fresh = false) => {
     setBusy(true);
     setProblem(null);
     try {
-      await httpsCallable(firebase().functions, 'draftPlan', { timeout: 300_000 })({ inquiryId: i.id, guidance: withGuidance });
+      await httpsCallable(firebase().functions, 'draftPlan', { timeout: 300_000 })({ inquiryId: i.id, guidance: withGuidance, fresh });
       setRevising(false);
       setGuidance('');
     } catch (e) {
@@ -202,7 +202,7 @@ function ClientPlan({ inquiry: i, onEmail, onTab, onApproved }: Props & { onAppr
           </button>
           {!p.approvedAt && (
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => setRevising((r) => !r)} aria-expanded={revising}>
-              Revise with Claude
+              Revise or redraft
             </button>
           )}
         </div>
@@ -269,7 +269,7 @@ function ClientPlan({ inquiry: i, onEmail, onTab, onApproved }: Props & { onAppr
         )}
         {revising && (
           <div className="mt-4 rounded-lg border border-line p-3">
-            <label htmlFor="plan-guidance" className="text-sm text-muted">What should change? Leave it empty to redraft from the latest discovery.</label>
+            <label htmlFor="plan-guidance" className="text-sm text-muted">What should change? Optional. Revise keeps this draft and changes it; Start a new draft writes a new one from the latest discovery.</label>
             <textarea
               id="plan-guidance"
               className="input mt-1 min-h-[5rem]"
@@ -280,9 +280,16 @@ function ClientPlan({ inquiry: i, onEmail, onTab, onApproved }: Props & { onAppr
               value={guidance}
               onChange={(e) => setGuidance(e.target.value)}
             />
-            <div className="mt-2 flex gap-2">
+            <div className="mt-2 flex flex-wrap gap-2">
               <button type="button" className="btn btn-primary btn-sm" onClick={() => draft(guidance)}>
-                Revise the statement of work
+                Revise this draft
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => window.confirm('Replace this draft with a new one from the latest discovery? The price you set is kept.') && draft(guidance, true)}
+              >
+                Start a new draft
               </button>
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => setRevising(false)}>
                 Cancel

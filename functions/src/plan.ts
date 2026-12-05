@@ -116,13 +116,16 @@ function engineerSet(plan: Record<string, unknown> | undefined): Record<string, 
   return kept;
 }
 
-/** Drafts (or revises) the plan and stores it on inquiry.plan. Never throws: failures are stored. */
-export async function generatePlan(inquiryId: string, by: string, guidance = ''): Promise<void> {
+/**
+ * Drafts (or revises) the plan and stores it on inquiry.plan. Never throws: failures are stored.
+ * With fresh, Claude starts a new draft from discovery and ignores the current one.
+ */
+export async function generatePlan(inquiryId: string, by: string, guidance = '', fresh = false): Promise<void> {
   const ref = inquiries().doc(inquiryId);
   const snap = await ref.get();
   if (!snap.exists) return;
   const data = snap.data() as InquiryFields & { discovery?: Record<string, unknown>; plan?: Partial<Plan> & { status?: string; price?: number; delivery?: string } };
-  const current = data.plan?.title ? (Object.fromEntries(PLAN_KEYS.map((k) => [k, data.plan?.[k]])) as Partial<Plan>) : undefined;
+  const current = data.plan?.title && !fresh ? (Object.fromEntries(PLAN_KEYS.map((k) => [k, data.plan?.[k]])) as Partial<Plan>) : undefined;
   await ref.update({ 'plan.status': 'drafting', 'plan.error': FieldValue.delete() });
   try {
     let plan: Plan;
@@ -148,7 +151,7 @@ export async function generatePlan(inquiryId: string, by: string, guidance = '')
       // The engineer's price and delivery survive a redraft; Claude never sets them.
       plan: { status: 'ready', ...plan, ...engineerSet(data.plan), model: MODEL, generatedAt: FieldValue.serverTimestamp(), basedOn: data.discovery?.generatedAt ?? null },
     });
-    await activity(inquiryId, { type: 'discovery', text: `${current ? 'Statement of work revised' : 'Statement of work drafted'}: ${plan.title}`, by });
+    await activity(inquiryId, { type: 'discovery', text: `${current ? 'Statement of work revised' : data.plan?.title ? 'New statement of work drafted' : 'Statement of work drafted'}: ${plan.title}`, by });
   } catch (err) {
     const message = err instanceof Anthropic.APIError ? `Claude API error (${err.status ?? 'network'})` : err instanceof Error ? err.message : 'Unknown error';
     logger.error('Statement of work failed', { inquiryId, err: String(err) });
@@ -164,11 +167,12 @@ export const draftPlan = onCall({ secrets: [ANTHROPIC_API_KEY], timeoutSeconds: 
   const inquiryId = typeof req.data?.inquiryId === 'string' && /^[A-Za-z0-9-]{1,64}$/.test(req.data.inquiryId) ? req.data.inquiryId : '';
   if (!inquiryId) throw new HttpsError('invalid-argument', 'Missing inquiry.');
   const guidance = typeof req.data?.guidance === 'string' ? req.data.guidance : '';
+  const fresh = req.data?.fresh === true;
   const snap = await inquiries().doc(inquiryId).get();
   if (!snap.exists) throw new HttpsError('not-found', 'That inquiry no longer exists.');
   // An approved statement of work is a commitment: it is never redrafted in place.
   if (snap.data()?.plan?.approvedAt) throw new HttpsError('failed-precondition', 'This statement of work is approved. Undo the approval first if the scope really has to change.');
-  await generatePlan(inquiryId, email, guidance);
+  await generatePlan(inquiryId, email, guidance, fresh);
   const after = (await inquiries().doc(inquiryId).get()).data()?.plan as { status?: string; error?: string } | undefined;
   if (after?.status !== 'ready') throw new HttpsError('unavailable', after?.error ?? 'The statement of work failed. Try again.');
   return { ok: true };
