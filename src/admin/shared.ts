@@ -48,6 +48,8 @@ export interface Inquiry {
   lastEmailAt?: Timestamp | null;
   emails?: { confirmation?: boolean; alert?: boolean };
   discovery?: Discovery;
+  /** The proposed prototype plan from the Scope Generator (functions/src/plan.ts). */
+  plan?: PrototypePlan;
   /** The client's questions link (functions/src/questionnaire.ts), once created. */
   questionnaire?: { token: string; createdAt?: Timestamp | null; expiresAt?: Timestamp | null; sentAt?: Timestamp | null; submittedAt?: Timestamp | null; answers?: number };
 }
@@ -95,6 +97,54 @@ export interface Discovery {
   generatedAt?: Timestamp | null;
   error?: string;
 }
+export type PlanFit = 'fits' | 'tight' | 'too-big';
+export interface PrototypePlan {
+  status: 'drafting' | 'ready' | 'failed';
+  title?: string;
+  summary?: string;
+  decision?: string;
+  audience?: string;
+  users?: { role: string; focus: string }[];
+  workflow?: string[];
+  screens?: { name: string; purpose: string }[];
+  included?: string[];
+  simulated?: string[];
+  notIncluded?: string[];
+  assumptions?: string[];
+  success?: string[];
+  openQuestions?: string[];
+  fit?: { status: PlanFit; note: string };
+  /** Internal; never sent to the client. */
+  teamNotes?: string[];
+  model?: string;
+  generatedAt?: Timestamp | null;
+  /** The discovery analysis it was drafted from. */
+  basedOn?: Timestamp | null;
+  sentAt?: Timestamp | null;
+  error?: string;
+}
+
+/** The client-facing plan as plain text (team notes left out), for an email or the clipboard. */
+export function planToText(p: PrototypePlan): string {
+  const out: string[] = [];
+  const section = (title: string, lines: string[]) => {
+    if (lines.length) out.push('', title, ...lines);
+  };
+  const bullets = (items?: string[]) => (items ?? []).map((t) => `- ${t}`);
+  out.push(p.title ?? 'Prototype plan', p.summary ?? '');
+  section('What it will help you decide', p.decision ? [p.decision] : []);
+  section('Who it is for', [...(p.audience ? [p.audience] : []), ...(p.users ?? []).map((u) => `- ${u.role}: ${u.focus}`)]);
+  section('How it works', (p.workflow ?? []).map((s, n) => `${n + 1}. ${s}`));
+  section('Screens', (p.screens ?? []).map((s) => `- ${s.name}: ${s.purpose}`));
+  section("What's included", bullets(p.included));
+  section("What we'll simulate", bullets(p.simulated));
+  section('Not included in this prototype', bullets(p.notIncluded));
+  section("Assumptions we've made", bullets(p.assumptions));
+  section("How we'll know it worked", bullets(p.success));
+  section('Questions still open', bullets(p.openQuestions));
+  return out.join('\n').trim();
+}
+
 export interface Activity {
   id: string;
   type: 'created' | 'status' | 'booking' | 'note' | 'email' | 'followup' | 'discovery' | 'answers';

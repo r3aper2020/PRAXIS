@@ -508,6 +508,8 @@ export interface EmailPreset {
   includeQuestionnaire?: boolean;
   /** Tick the "Book a call" button (when it is offered). */
   includeBooking?: boolean;
+  /** What the email carries, so sending it can be recorded (e.g. the plan as sent). */
+  kind?: 'plan';
 }
 
 export function Pill({ className, children }: { className: string; children: React.ReactNode }) {

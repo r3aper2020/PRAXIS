@@ -36,14 +36,17 @@ service cloud.firestore {
       // else; the contact's own words stay exactly as they were sent. Emails
       // are sent (and logged) only by the sendLeadEmail function.
       allow update: if isAdmin()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt', 'followUpAt', 'followUpNote', 'discovery'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt', 'followUpAt', 'followUpNote', 'discovery', 'plan'])
         && validStatus(request.resource.data.status)
         && request.resource.data.updatedAt == request.time
         && (request.resource.data.get('followUpAt', null) == null || request.resource.data.followUpAt is timestamp)
         && request.resource.data.get('followUpNote', '') is string
         && request.resource.data.get('followUpNote', '').size() <= 500
         // Admins tick off and answer the discovery questions; Claude's draft is written by the server.
-        && (!('discovery' in request.resource.data) || request.resource.data.discovery is map);
+        && (!('discovery' in request.resource.data) || request.resource.data.discovery is map)
+        // Claude drafts the plan on the server; admins only mark it sent.
+        && (!('plan' in request.resource.data) || (request.resource.data.plan is map
+          && request.resource.data.plan.diff(resource.data.get('plan', {})).affectedKeys().hasOnly(['sentAt'])));
 
       match /activity/{entry} {
         allow read: if isAdmin();

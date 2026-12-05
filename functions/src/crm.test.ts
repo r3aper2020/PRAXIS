@@ -139,3 +139,19 @@ test('the questions button leads, booking becomes the secondary link', () => {
   const html = renderHtml(c, brand);
   assert.ok(html.indexOf('Answer the questions') < html.indexOf('Book a call') && html.indexOf('Book a call') < html.indexOf('>M<'));
 });
+
+test('the plan sees discovery, the current plan and the engineer\'s instructions', async () => {
+  const { describePlan } = await import('./plan.js');
+  const text = describePlan(
+    { name: 'Kat', message: 'A booking tool' },
+    { summary: 'Three clinics, one calendar', assumptions: ['Desktop first'], scope: ['Keep reminders simulated'], questions: [
+      { id: 'a', topic: '', question: 'Who books?', why: '', timing: 'before', answered: true, answer: 'Front desk' },
+    ] },
+    ['Team note: owners decide'],
+    { title: 'Clinic calendar', summary: 'x' },
+    'Make it phone-first',
+  );
+  for (const bit of ['Three clinics, one calendar', '- Desktop first', '- Keep reminders simulated', 'Answer: Front desk', 'Team note: owners decide', '"title": "Clinic calendar"', 'Make it phone-first', 'Revise the plan.'])
+    assert.ok(text.includes(bit), bit);
+  assert.match(describePlan({ message: 'x' }, undefined, []), /Draft the plan\.$/);
+});

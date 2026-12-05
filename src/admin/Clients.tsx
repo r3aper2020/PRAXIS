@@ -4,6 +4,7 @@ import { collection, deleteDoc, doc, onSnapshot, orderBy, query, serverTimestamp
 import { firebase } from '../lib/firebase';
 import Discovery from './Discovery';
 import ComposerPanel, { splitButtons } from './Composer';
+import Plan from './Plan';
 import { BookingCard, DeleteInquiry, DeletePerson, FollowUp, NoteBox, Pill, sourceRows, type EmailPreset } from './parts';
 import {
   agoDate,
@@ -29,13 +30,13 @@ import {
 /**
  * Clients: the admin's home. Everyone who sends an idea or books a call is a
  * person here (grouped by email). Each person has one page with tabs:
- * Overview, Discovery and Notes & history (emails are written in a panel
+ * Overview, Discovery, Plan and Notes & history (emails are written in a panel
  * that slides over the page, and their replies are in Gmail). When someone has
  * sent more than one request, a switcher picks which one the page works on.
  */
 
-export type Tab = 'overview' | 'discovery' | 'history';
-export const TABS: Tab[] = ['overview', 'discovery', 'history'];
+export type Tab = 'overview' | 'discovery' | 'plan' | 'history';
+export const TABS: Tab[] = ['overview', 'discovery', 'plan', 'history'];
 
 export const PEOPLE_FILTERS: { id: string; label: string; test: (p: Person) => boolean }[] = [
   { id: 'all', label: 'All', test: () => true },
@@ -316,7 +317,8 @@ function ClientPage({
       label: 'Discovery',
       badge: current.discovery?.status === 'ready' && discoveryOpen ? String(discoveryOpen) : current.discovery?.status === 'drafting' ? '…' : undefined,
     },
-    { id: 'history', label: 'Notes & history' },
+    { id: 'plan', label: 'Plan' },
+    { id: 'history', label: 'Notes & history', short: 'Notes' },
   ];
 
   return (
@@ -423,6 +425,8 @@ function ClientPage({
 
         {tab === 'discovery' && <Discovery key={current.id} inquiry={current} by={by} onEmail={(withPreset) => startEmail(withPreset)} />}
 
+        {tab === 'plan' && <Plan key={current.id} inquiry={current} onEmail={(withPreset) => startEmail(withPreset)} onTab={setTab} />}
+
         {tab === 'history' && (
           <div className="grid gap-6">
             <NoteBox inquiry={current} by={by} compact />
@@ -439,6 +443,9 @@ function ClientPage({
         preset={preset}
         composeKey={composeKey}
         onSent={() => {
+          // Sending the plan marks it as sent.
+          if (preset?.kind === 'plan')
+            updateDoc(doc(firebase().db, 'inquiries', current.id), { 'plan.sentAt': serverTimestamp(), updatedAt: serverTimestamp() }).catch(() => undefined);
           setComposerOpen(false);
           setPreset(null);
           setComposeKey((k) => k + 1);
@@ -633,7 +640,7 @@ function Overview({
       detail: `${relDay(qn!.submittedAt!.toDate()).replace(/^./, (c) => c.toUpperCase())}, through the questions link.`,
       action: btn('Read', () => onTab('discovery')),
     });
-  if (!closed && openBefore > 0 && !qn?.sentAt && !(callEnd && callEnd.getTime() < now))
+  if (!closed && openBefore > 0 && !qn?.sentAt && !(callEnd && callEnd.getTime() < now) && d?.readiness?.status !== 'ready')
     todo.push({
       key: 'send',
       icon: 'spark',
@@ -643,14 +650,26 @@ function Overview({
       action: btn('Review', () => onTab('discovery')),
     });
   if (d?.status === 'drafting') todo.push({ key: 'dd', icon: 'spark', tone: 'bg-emerald-400/15 text-emerald-200', title: 'Claude is analyzing the request' });
-  if (d?.status === 'ready' && d.readiness?.status === 'ready' && !closed)
+  const plan = i.plan;
+  if (!closed && plan?.status === 'drafting')
+    todo.push({ key: 'plan', icon: 'spark', tone: 'bg-emerald-400/15 text-emerald-200', title: 'Claude is drafting the prototype plan' });
+  else if (!closed && plan?.status === 'ready' && plan.title && !plan.sentAt)
+    todo.push({
+      key: 'plan',
+      icon: 'spark',
+      tone: 'bg-emerald-400/15 text-emerald-200',
+      title: 'Prototype plan ready: review it and send it',
+      detail: plan.title,
+      action: btn('Review', () => onTab('plan'), true),
+    });
+  else if (!closed && !plan && d?.status === 'ready' && d.readiness?.status === 'ready')
     todo.push({
       key: 'scope',
       icon: 'spark',
       tone: 'bg-emerald-400/15 text-emerald-200',
       title: 'Ready for scoping',
       detail: d.readiness.reason || undefined,
-      action: btn('Review', () => onTab('discovery')),
+      action: btn('Plan', () => onTab('plan')),
     });
 
   const chips = sourceRows(i, projectNames).map(([k, v]) => (k === 'Came in through' ? v : `${k}: ${v}`));

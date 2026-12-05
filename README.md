@@ -99,6 +99,15 @@ client page:
     and answers so far and builds on them. You can tick off and answer
     questions, and edit, add or remove them; answers, your questions and your
     edits survive a reassessment. Nothing is sent to the client automatically.
+  - **Plan**: the Scope Generator (`functions/src/plan.ts`) turns discovery
+    into a proposed prototype plan: objective and decision, audience and
+    users, the primary workflow, screens, included / simulated / not
+    included, assumptions, success criteria, open questions, a sprint-fit
+    check, and notes for the team that never go to the client. It drafts
+    on its own when discovery reaches "Ready for scoping" (`planWhenReady`),
+    or on request with optional instructions (`draftPlan`). "Send to …"
+    opens the email panel with the plan as text (editable) and marks the
+    plan sent.
     - **Questions link**: "Email them to …" sends an "Answer the questions"
       button to a private page, `/q/<token>` (`src/pages/questionnaire.astro`,
       served by the `questionnaire` function). It shows only the open pre-call
