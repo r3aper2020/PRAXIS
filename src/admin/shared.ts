@@ -50,6 +50,8 @@ export interface Inquiry {
   discovery?: Discovery;
   /** The proposed prototype plan from the Scope Generator (functions/src/plan.ts). */
   plan?: PrototypePlan;
+  /** Engineering instructions from the Project Planner (functions/src/build.ts). Internal only. */
+  build?: BuildBrief;
   /** The client's questions link (functions/src/questionnaire.ts), once created. */
   questionnaire?: { token: string; createdAt?: Timestamp | null; expiresAt?: Timestamp | null; sentAt?: Timestamp | null; submittedAt?: Timestamp | null; answers?: number };
 }
@@ -121,7 +123,57 @@ export interface PrototypePlan {
   /** The discovery analysis it was drafted from. */
   basedOn?: Timestamp | null;
   sentAt?: Timestamp | null;
+  /** Marked by an admin when the client approves the plan. */
+  approvedAt?: Timestamp | null;
   error?: string;
+}
+
+export interface BuildBrief {
+  status: 'drafting' | 'ready' | 'failed';
+  overview?: string;
+  approach?: string;
+  dataModel?: { entity: string; fields: string[]; notes: string }[];
+  seedData?: string[];
+  screens?: { name: string; build: string[]; acceptance: string[] }[];
+  buildOrder?: { step: string; hours: number; details: string }[];
+  simulate?: string[];
+  doNotBuild?: string[];
+  demoScript?: string[];
+  acceptance?: string[];
+  risks?: string[];
+  generatedAt?: Timestamp | null;
+  /** The plan version it was written from. */
+  basedOn?: Timestamp | null;
+  error?: string;
+}
+
+export const buildHours = (b: BuildBrief) => Math.round((b.buildOrder ?? []).reduce((t, s) => t + (Number(s.hours) || 0), 0) * 4) / 4;
+
+/** The build instructions as Markdown, for an engineer or a coding agent. */
+export function buildToMarkdown(b: BuildBrief, i: Pick<Inquiry, 'name' | 'company' | 'plan'>): string {
+  const out: string[] = [];
+  const list = (items?: string[]) => (items ?? []).map((t) => `- ${t}`);
+  const checks = (items?: string[]) => (items ?? []).map((t) => `- [ ] ${t}`);
+  const section = (title: string, lines: string[]) => {
+    if (lines.length) out.push('', `## ${title}`, '', ...lines);
+  };
+  out.push(`# Build instructions: ${i.plan?.title ?? 'Prototype'}`, '');
+  out.push(`Client: ${i.name}${i.company ? `, ${i.company}` : ''}${i.plan?.approvedAt ? ` · Plan approved ${dayLabel.format(i.plan.approvedAt.toDate())}` : ''}`);
+  section('Overview', b.overview ? [b.overview] : []);
+  section('Approach', b.approach ? [b.approach] : []);
+  section(`Build order (about ${buildHours(b)} hours)`, (b.buildOrder ?? []).map((s, n) => `${n + 1}. **${s.step}** (${s.hours}h): ${s.details}`));
+  if (b.screens?.length) {
+    out.push('', '## Screens');
+    for (const s of b.screens) out.push('', `### ${s.name}`, '', ...list(s.build), '', 'Done when:', ...checks(s.acceptance));
+  }
+  section('Data model', (b.dataModel ?? []).map((e) => `- **${e.entity}**: ${e.fields.join(', ')}${e.notes ? `. ${e.notes}` : ''}`));
+  section('Seed data', list(b.seedData));
+  section('Simulate', list(b.simulate));
+  section('Do not build', list(b.doNotBuild));
+  section('Demo script', (b.demoScript ?? []).map((s, n) => `${n + 1}. ${s}`));
+  section('Acceptance checklist', checks(b.acceptance));
+  section('Risks and decisions to confirm', list(b.risks));
+  return out.join('\n').trim() + '\n';
 }
 
 /** The client-facing plan as plain text (team notes left out), for an email or the clipboard. */

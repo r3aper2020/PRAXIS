@@ -108,6 +108,14 @@ client page:
     or on request with optional instructions (`draftPlan`). "Send to …"
     opens the email panel with the plan as text (editable) and marks the
     plan sent.
+    **Mark approved** (once the client says yes) has the Project Planner
+    (`functions/src/build.ts`) write **build instructions**: approach, data
+    model, seed data written as the demo script, screens with "done when"
+    checks, build order with hour estimates, what to simulate, what not to
+    build, the demo script, an acceptance checklist and risks
+    (`buildWhenApproved`, or `draftBuild` on request with instructions such
+    as a stack). Internal only; copy or download as Markdown for an engineer
+    or a coding agent. They sit under "Build instructions" in the Plan tab.
     - **Questions link**: "Email them to …" sends an "Answer the questions"
       button to a private page, `/q/<token>` (`src/pages/questionnaire.astro`,
       served by the `questionnaire` function). It shows only the open pre-call

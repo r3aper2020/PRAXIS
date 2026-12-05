@@ -15,6 +15,7 @@ import {
   isClosed,
   isDue,
   READINESS_LABEL,
+  buildHours,
   setStatus,
   shortDate,
   startOfDay,
@@ -653,7 +654,7 @@ function Overview({
   const plan = i.plan;
   if (!closed && plan?.status === 'drafting')
     todo.push({ key: 'plan', icon: 'spark', tone: 'bg-emerald-400/15 text-emerald-200', title: 'Claude is drafting the prototype plan' });
-  else if (!closed && plan?.status === 'ready' && plan.title && !plan.sentAt)
+  else if (!closed && plan?.status === 'ready' && plan.title && !plan.sentAt && !plan.approvedAt)
     todo.push({
       key: 'plan',
       icon: 'spark',
@@ -661,6 +662,16 @@ function Overview({
       title: 'Prototype plan ready: review it and send it',
       detail: plan.title,
       action: btn('Review', () => onTab('plan'), true),
+    });
+  else if (!closed && plan?.approvedAt && i.build?.status === 'drafting')
+    todo.push({ key: 'build', icon: 'spark', tone: 'bg-emerald-400/15 text-emerald-200', title: 'Claude is writing the build instructions' });
+  else if (!closed && plan?.approvedAt && i.build?.status === 'ready' && i.build.overview)
+    todo.push({
+      key: 'build',
+      icon: 'spark',
+      tone: 'bg-emerald-400/15 text-emerald-200',
+      title: `Plan approved: build instructions ready (about ${buildHours(i.build)} hours)`,
+      action: btn('Open', () => onTab('plan')),
     });
   else if (!closed && !plan && d?.status === 'ready' && d.readiness?.status === 'ready')
     todo.push({

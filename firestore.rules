@@ -44,9 +44,9 @@ service cloud.firestore {
         && request.resource.data.get('followUpNote', '').size() <= 500
         // Admins tick off and answer the discovery questions; Claude's draft is written by the server.
         && (!('discovery' in request.resource.data) || request.resource.data.discovery is map)
-        // Claude drafts the plan on the server; admins only mark it sent.
+        // Claude drafts the plan on the server; admins only mark it sent or approved.
         && (!('plan' in request.resource.data) || (request.resource.data.plan is map
-          && request.resource.data.plan.diff(resource.data.get('plan', {})).affectedKeys().hasOnly(['sentAt'])));
+          && request.resource.data.plan.diff(resource.data.get('plan', {})).affectedKeys().hasOnly(['sentAt', 'approvedAt'])));
 
       match /activity/{entry} {
         allow read: if isAdmin();

@@ -155,3 +155,19 @@ test('the plan sees discovery, the current plan and the engineer\'s instructions
     assert.ok(text.includes(bit), bit);
   assert.match(describePlan({ message: 'x' }, undefined, []), /Draft the plan\.$/);
 });
+
+test('the build brief sees the approved plan (not its bookkeeping) and the engineer\'s instructions', async () => {
+  const { describeBuild } = await import('./build.js');
+  const text = describeBuild(
+    { name: 'Kat', message: 'A booking tool' },
+    { questions: [] },
+    { title: 'Clinic calendar', included: ['Shared calendar'], status: 'ready', sentAt: 'x', approvedAt: 'y' },
+    [],
+    undefined,
+    'Use React and Vite',
+  );
+  assert.ok(text.includes('"title": "Clinic calendar"'));
+  assert.ok(text.includes('Use React and Vite'));
+  assert.ok(!text.includes('approvedAt') && !text.includes('"status"'));
+  assert.match(text, /Write the build instructions\.$/);
+});

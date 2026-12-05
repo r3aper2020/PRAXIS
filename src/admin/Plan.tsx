@@ -1,6 +1,8 @@
 import { useState } from 'react';
+import { doc, serverTimestamp, updateDoc } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import { firebase } from '../lib/firebase';
+import Build from './Build';
 import type { EmailPreset } from './parts';
 import { dayLabel, errorMessage, fmt, planToText, READINESS_LABEL, type Inquiry, type PlanFit } from './shared';
 
@@ -17,7 +19,42 @@ const FIT: Record<PlanFit, { label: string; tone: string }> = {
   'too-big': { label: 'Too big for one sprint', tone: 'border-red-400/40 bg-red-400/10 text-red-100' },
 };
 
-export default function Plan({ inquiry: i, onEmail, onTab }: { inquiry: Inquiry; onEmail: (preset: EmailPreset) => void; onTab: (t: 'discovery') => void }) {
+type Props = { inquiry: Inquiry; onEmail: (preset: EmailPreset) => void; onTab: (t: 'discovery') => void };
+
+/** The Plan tab: the client plan and, once there is one, the build instructions. */
+export default function Plan(props: Props) {
+  const i = props.inquiry;
+  const hasPlan = i.plan?.status === 'ready' && !!i.plan.title;
+  const [view, setView] = useState<'plan' | 'build'>(() => (i.plan?.approvedAt && i.build ? 'build' : 'plan'));
+  if (!hasPlan) return <ClientPlan {...props} onApproved={() => setView('build')} />;
+  return (
+    <div className="grid gap-5">
+      <div className="inline-flex justify-self-start rounded-lg border border-line p-0.5 text-sm" role="tablist" aria-label="Plan views">
+        {(
+          [
+            ['plan', 'Client plan'],
+            ['build', 'Build instructions'],
+          ] as const
+        ).map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={view === id}
+            onClick={() => setView(id)}
+            className={`rounded-md px-3 py-1.5 transition-colors ${view === id ? 'bg-white/10 text-white' : 'text-muted hover:text-white'}`}
+          >
+            {label}
+            {id === 'build' && i.build?.status === 'drafting' && <span className="ml-1.5 text-xs text-muted-2">writing…</span>}
+          </button>
+        ))}
+      </div>
+      {view === 'build' ? <Build inquiry={i} /> : <ClientPlan {...props} onApproved={() => setView('build')} />}
+    </div>
+  );
+}
+
+function ClientPlan({ inquiry: i, onEmail, onTab, onApproved }: Props & { onApproved: () => void }) {
   const p = i.plan;
   const first = i.name.split(/\s+/)[0];
   const [busy, setBusy] = useState(false);
@@ -27,6 +64,16 @@ export default function Plan({ inquiry: i, onEmail, onTab }: { inquiry: Inquiry;
   const [copied, setCopied] = useState(false);
   const readiness = i.discovery?.readiness;
   const drafting = busy || p?.status === 'drafting';
+
+  const setApproved = async (approved: boolean) => {
+    setProblem(null);
+    try {
+      await updateDoc(doc(firebase().db, 'inquiries', i.id), { 'plan.approvedAt': approved ? serverTimestamp() : null, updatedAt: serverTimestamp() });
+      if (approved) onApproved();
+    } catch {
+      setProblem('Could not save. Please try again.');
+    }
+  };
 
   const draft = async (withGuidance = '') => {
     setBusy(true);
@@ -146,6 +193,23 @@ export default function Plan({ inquiry: i, onEmail, onTab }: { inquiry: Inquiry;
           Drafted by Claude{p.generatedAt ? ` · ${fmt(p.generatedAt)}` : ''}
           {p.sentAt ? ` · Sent to ${first} ${dayLabel.format(p.sentAt.toDate())}` : ' · Not sent yet'}. You can edit the text before it goes out.
         </p>
+        <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-line pt-3 text-sm">
+          {p.approvedAt ? (
+            <>
+              <span className="text-emerald-200">Approved by {first} · {dayLabel.format(p.approvedAt.toDate())}</span>
+              <button type="button" className="text-xs text-muted hover:text-white" onClick={() => setApproved(false)}>
+                Undo
+              </button>
+            </>
+          ) : (
+            <>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setApproved(true)}>
+                Mark approved
+              </button>
+              <span className="text-xs text-muted-2">When {first} says yes. Claude then writes the build instructions.</span>
+            </>
+          )}
+        </div>
         {stale && (
           <p className="mt-3 rounded-lg bg-amber-400/[0.08] px-3 py-2 text-sm text-amber-100/90">
             Discovery has changed since this plan was drafted. Revise to bring it up to date.
