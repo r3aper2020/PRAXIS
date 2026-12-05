@@ -4,11 +4,12 @@ import { firebase } from '../lib/firebase';
 import { buildHours, buildToMarkdown, errorMessage, fmt, type Inquiry } from './shared';
 
 /**
- * The Plan tab: the build plan Claude writes from the client's idea and
- * their answered questions (functions/src/build.ts). Internal only. Copy or
- * download it as Markdown for an engineer or a coding agent.
+ * The build plan (inside the Plan tab): the engineering brief Claude writes
+ * once the client signs off the statement of work (functions/src/build.ts).
+ * Internal only.
+ * Copy or download it as Markdown for an engineer or a coding agent.
  */
-export default function Build({ inquiry: i, onTab }: { inquiry: Inquiry; onTab: (t: 'discovery') => void }) {
+export default function Build({ inquiry: i }: { inquiry: Inquiry }) {
   const b = i.build;
   const first = i.name.split(/\s+/)[0];
   const [busy, setBusy] = useState(false);
@@ -17,7 +18,7 @@ export default function Build({ inquiry: i, onTab }: { inquiry: Inquiry; onTab: 
   const [problem, setProblem] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const drafting = busy || b?.status === 'drafting';
-  const readiness = i.discovery?.readiness;
+  const approved = !!i.plan?.approvedAt;
 
   const draft = async (withGuidance = '') => {
     setBusy(true);
@@ -34,7 +35,7 @@ export default function Build({ inquiry: i, onTab }: { inquiry: Inquiry; onTab: 
   };
 
   const markdown = () => (b ? buildToMarkdown(b, i) : '');
-  const fileName = `${(b?.title ?? i.company ?? i.name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'prototype'}-build.md`;
+  const fileName = `${(i.plan?.title ?? i.company ?? i.name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'prototype'}-build.md`;
 
   const copy = async () => {
     try {
@@ -76,20 +77,13 @@ export default function Build({ inquiry: i, onTab }: { inquiry: Inquiry; onTab: 
           <>
             <p className="text-white/90">No build plan yet</p>
             <p className="mx-auto mt-1 max-w-md text-sm text-muted">
-              {readiness?.status === 'ready'
-                ? `Discovery is ready for scoping. Claude turns ${first}'s idea and answers into a build plan for one sprint.`
-                : `Claude writes the build plan from ${first}'s idea and answered questions on its own once discovery is ready for scoping. You can also write it now; anything still open goes under risks.`}
+              {approved
+                ? 'The statement of work is signed off. Claude turns it into the build plan for one sprint.'
+                : `Claude writes it once ${first} signs off the statement of work (mark it signed off there). You can also write it now.`}
             </p>
-            <div className="mt-4 flex flex-wrap justify-center gap-2">
-              <button type="button" className={`btn btn-sm ${readiness?.status === 'ready' ? 'btn-primary' : 'btn-ghost'}`} onClick={() => draft()}>
-                Write the build plan
-              </button>
-              {readiness?.status !== 'ready' && (
-                <button type="button" className="btn btn-ghost btn-sm" onClick={() => onTab('discovery')}>
-                  Go to discovery
-                </button>
-              )}
-            </div>
+            <button type="button" className={`btn btn-sm mt-4 ${approved ? 'btn-primary' : 'btn-ghost'}`} onClick={() => draft()}>
+              Write the build plan
+            </button>
           </>
         )}
         {problem && <p className="mt-3 text-sm text-red-300" role="alert">{problem}</p>}
@@ -99,20 +93,19 @@ export default function Build({ inquiry: i, onTab }: { inquiry: Inquiry; onTab: 
 
   /* ---------------------------------------------- Ready */
 
-  const stale = !!(i.discovery?.generatedAt && b.basedOn && i.discovery.generatedAt.toMillis() > b.basedOn.toMillis());
+  const stale = !!(i.plan?.generatedAt && b.basedOn && i.plan.generatedAt.toMillis() > b.basedOn.toMillis());
   const hours = buildHours(b);
 
   return (
     <div className="grid gap-6">
       <section className="rounded-xl border border-line bg-white/[0.02] p-5" aria-labelledby="build-h">
         <div className="flex flex-wrap items-baseline justify-between gap-3">
-          <p className="text-xs font-medium uppercase tracking-wider text-emerald-300/90">Build plan · internal</p>
+          <p id="build-h" className="text-xs font-medium uppercase tracking-wider text-emerald-300/90">Build plan · internal</p>
           <span className={`num rounded-full px-2.5 py-0.5 text-xs ${hours > 5.5 ? 'bg-amber-400/15 text-amber-200' : 'bg-white/[0.07] text-white/80'}`}>
             About {hours} hours
           </span>
         </div>
-        {b.title && <h2 id="build-h" className="mt-2 text-xl text-white">{b.title}</h2>}
-        {b.overview && <p className="mt-2 text-[0.95rem] leading-relaxed text-white/90">{b.overview}</p>}
+        {b.overview && <p className="mt-3 text-[0.95rem] leading-relaxed text-white/90">{b.overview}</p>}
         <div className="mt-4 flex flex-wrap items-center gap-2">
           <button type="button" className="btn btn-primary btn-sm" onClick={copy}>
             {copied ? 'Copied' : 'Copy as Markdown'}
@@ -125,14 +118,15 @@ export default function Build({ inquiry: i, onTab }: { inquiry: Inquiry; onTab: 
           </button>
         </div>
         <p className="mt-3 text-xs text-muted-2">
-          Written by Claude from {first}'s idea and answers{b.generatedAt ? ` · ${fmt(b.generatedAt)}` : ''}. Paste it into a coding agent such as Claude Code, or hand it to an engineer.
+          Written by Claude{b.generatedAt ? ` · ${fmt(b.generatedAt)}` : ''}
+          {approved ? '' : ` · The statement of work isn't signed off yet`}. Paste it into a coding agent such as Claude Code, or hand it to an engineer.
         </p>
         {stale && (
-          <p className="mt-3 rounded-lg bg-amber-400/[0.08] px-3 py-2 text-sm text-amber-100/90">Discovery has new answers since this plan was written. Revise to bring it up to date.</p>
+          <p className="mt-3 rounded-lg bg-amber-400/[0.08] px-3 py-2 text-sm text-amber-100/90">The statement of work has changed since this was written. Revise to bring it up to date.</p>
         )}
         {revising && (
           <div className="mt-4 rounded-lg border border-line p-3">
-            <label htmlFor="build-guidance" className="text-sm text-muted">What should change? Leave it empty to rewrite from the latest answers.</label>
+            <label htmlFor="build-guidance" className="text-sm text-muted">What should change? Leave it empty to rewrite from the current statement of work.</label>
             <textarea
               id="build-guidance"
               className="input mt-1 min-h-[5rem]"
@@ -145,7 +139,7 @@ export default function Build({ inquiry: i, onTab }: { inquiry: Inquiry; onTab: 
             />
             <div className="mt-2 flex gap-2">
               <button type="button" className="btn btn-primary btn-sm" onClick={() => draft(guidance)}>
-                Revise the plan
+                Revise the build plan
               </button>
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => setRevising(false)}>
                 Cancel
@@ -211,11 +205,6 @@ export default function Build({ inquiry: i, onTab }: { inquiry: Inquiry; onTab: 
         <Part title="Do not build">
           <Dots items={b.doNotBuild} dot="bg-white/40" />
         </Part>
-        {!!b.assumptions?.length && (
-          <Part title="Assumptions · not confirmed by the client">
-            <Dots items={b.assumptions} dot="bg-sky-300" />
-          </Part>
-        )}
       </div>
 
       <Part title="Demo script">

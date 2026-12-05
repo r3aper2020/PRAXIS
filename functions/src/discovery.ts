@@ -93,7 +93,7 @@ export interface StoredQuestion {
 /** A short random id that stays with a question for its whole life. */
 export const newQuestionId = () => `q_${randomBytes(6).toString('hex')}`;
 
-/** How Praxis works, shared by the Discovery Analyst and the build plan (build.ts). */
+/** How Praxis works, shared by the Discovery Analyst and the Scope Generator (plan.ts). */
 export const BUSINESS_CONTEXT = `Business context:
 - A Prototype Sprint (one-time, from $995) is typically delivered within 3 to 5 business days after the client approves a written scope, and targets roughly 4 to 5 hours of engineering effort. It includes one round of changes, a demo walkthrough and 30 days of hosting at a shareable link. Monthly partnerships suit organizations with a stream of ideas.
 - Prototypes validate ideas, demonstrate workflows, communicate concepts and support business decisions. They are not production-ready applications.

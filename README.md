@@ -99,16 +99,24 @@ client page:
     and answers so far and builds on them. You can tick off and answer
     questions, and edit, add or remove them; answers, your questions and your
     edits survive a reassessment. Nothing is sent to the client automatically.
-  - **Plan**: the build plan (`functions/src/build.ts`). Claude writes it
-    from the client's original idea and their answered questions (plus
-    discovery's understanding, assumptions and scope notes, and your notes):
-    approach, data model, seed data written as the demo script, screens with
-    "done when" checks, build order with hour estimates, what to simulate,
-    what not to build, assumptions, the demo script, an acceptance checklist
-    and risks. It drafts on its own when discovery reaches "Ready for
-    scoping" (`buildWhenReady`), or on request with instructions such as a
-    stack (`draftBuild`). Internal only; copy or download it as Markdown for
-    an engineer or a coding agent.
+  - **Plan**: two steps.
+    1. **Statement of work** (`functions/src/plan.ts`): Claude drafts it from
+       the client's original idea and their answered questions: objective
+       and decision, audience and users, the primary workflow, screens,
+       included / simulated / not included, assumptions, success criteria,
+       open questions, a sprint-fit check, and team notes that never go to
+       the client. It drafts on its own when discovery reaches "Ready for
+       scoping" (`planWhenReady`), or on request with instructions
+       (`draftPlan`). "Send for sign-off" opens the email panel with it as
+       editable text; the client replies to sign off.
+    2. **Build plan** (`functions/src/build.ts`): "Mark signed off" has
+       Claude turn the signed-off statement of work into the detailed build
+       plan: approach, data model, seed data written as the demo script,
+       screens with "done when" checks, build order with hours, what to
+       simulate, what not to build, the demo script, an acceptance checklist
+       and risks (`buildWhenApproved`, or `draftBuild` on request). Internal
+       only; copy or download as Markdown. Revising the statement of work
+       clears its sign-off.
     - **Questions link**: "Email them to …" sends an "Answer the questions"
       button to a private page, `/q/<token>` (`src/pages/questionnaire.astro`,
       served by the `questionnaire` function). It shows only the open pre-call

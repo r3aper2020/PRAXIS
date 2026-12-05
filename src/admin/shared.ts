@@ -48,7 +48,9 @@ export interface Inquiry {
   lastEmailAt?: Timestamp | null;
   emails?: { confirmation?: boolean; alert?: boolean };
   discovery?: Discovery;
-  /** The build plan Claude writes from the idea and the answers (functions/src/build.ts). Internal only. */
+  /** The statement of work Claude drafts for the client to sign off (functions/src/plan.ts). */
+  plan?: PrototypePlan;
+  /** The build plan, written once the statement of work is signed off (functions/src/build.ts). Internal only. */
   build?: BuildBrief;
   /** The client's questions link (functions/src/questionnaire.ts), once created. */
   questionnaire?: { token: string; createdAt?: Timestamp | null; expiresAt?: Timestamp | null; sentAt?: Timestamp | null; submittedAt?: Timestamp | null; answers?: number };
@@ -97,9 +99,37 @@ export interface Discovery {
   generatedAt?: Timestamp | null;
   error?: string;
 }
-export interface BuildBrief {
+export type PlanFit = 'fits' | 'tight' | 'too-big';
+export interface PrototypePlan {
   status: 'drafting' | 'ready' | 'failed';
   title?: string;
+  summary?: string;
+  decision?: string;
+  audience?: string;
+  users?: { role: string; focus: string }[];
+  workflow?: string[];
+  screens?: { name: string; purpose: string }[];
+  included?: string[];
+  simulated?: string[];
+  notIncluded?: string[];
+  assumptions?: string[];
+  success?: string[];
+  openQuestions?: string[];
+  fit?: { status: PlanFit; note: string };
+  /** Internal; never sent to the client. */
+  teamNotes?: string[];
+  model?: string;
+  generatedAt?: Timestamp | null;
+  /** The discovery analysis it was drafted from. */
+  basedOn?: Timestamp | null;
+  sentAt?: Timestamp | null;
+  /** Marked by an admin when the client signs off the statement of work. */
+  approvedAt?: Timestamp | null;
+  error?: string;
+}
+
+export interface BuildBrief {
+  status: 'drafting' | 'ready' | 'failed';
   overview?: string;
   approach?: string;
   dataModel?: { entity: string; fields: string[]; notes: string }[];
@@ -108,13 +138,11 @@ export interface BuildBrief {
   buildOrder?: { step: string; hours: number; details: string }[];
   simulate?: string[];
   doNotBuild?: string[];
-  /** Decisions the plan makes that the client has not confirmed. */
-  assumptions?: string[];
   demoScript?: string[];
   acceptance?: string[];
   risks?: string[];
   generatedAt?: Timestamp | null;
-  /** The discovery analysis it was written from. */
+  /** The plan version it was written from. */
   basedOn?: Timestamp | null;
   error?: string;
 }
@@ -122,15 +150,15 @@ export interface BuildBrief {
 export const buildHours = (b: BuildBrief) => Math.round((b.buildOrder ?? []).reduce((t, s) => t + (Number(s.hours) || 0), 0) * 4) / 4;
 
 /** The build plan as Markdown, for an engineer or a coding agent. */
-export function buildToMarkdown(b: BuildBrief, i: Pick<Inquiry, 'name' | 'company'>): string {
+export function buildToMarkdown(b: BuildBrief, i: Pick<Inquiry, 'name' | 'company' | 'plan'>): string {
   const out: string[] = [];
   const list = (items?: string[]) => (items ?? []).map((t) => `- ${t}`);
   const checks = (items?: string[]) => (items ?? []).map((t) => `- [ ] ${t}`);
   const section = (title: string, lines: string[]) => {
     if (lines.length) out.push('', `## ${title}`, '', ...lines);
   };
-  out.push(`# Build plan: ${b.title ?? 'Prototype'}`, '');
-  out.push(`Client: ${i.name}${i.company ? `, ${i.company}` : ''}`);
+  out.push(`# Build plan: ${i.plan?.title ?? 'Prototype'}`, '');
+  out.push(`Client: ${i.name}${i.company ? `, ${i.company}` : ''}${i.plan?.approvedAt ? ` · Statement of work signed off ${dayLabel.format(i.plan.approvedAt.toDate())}` : ''}`);
   section('Overview', b.overview ? [b.overview] : []);
   section('Approach', b.approach ? [b.approach] : []);
   section(`Build order (about ${buildHours(b)} hours)`, (b.buildOrder ?? []).map((s, n) => `${n + 1}. **${s.step}** (${s.hours}h): ${s.details}`));
@@ -142,11 +170,31 @@ export function buildToMarkdown(b: BuildBrief, i: Pick<Inquiry, 'name' | 'compan
   section('Seed data', list(b.seedData));
   section('Simulate', list(b.simulate));
   section('Do not build', list(b.doNotBuild));
-  section('Assumptions (not confirmed by the client)', list(b.assumptions));
   section('Demo script', (b.demoScript ?? []).map((s, n) => `${n + 1}. ${s}`));
   section('Acceptance checklist', checks(b.acceptance));
   section('Risks and decisions to confirm', list(b.risks));
   return out.join('\n').trim() + '\n';
+}
+
+/** The statement of work as plain text (team notes left out), for an email or the clipboard. */
+export function planToText(p: PrototypePlan): string {
+  const out: string[] = [];
+  const section = (title: string, lines: string[]) => {
+    if (lines.length) out.push('', title, ...lines);
+  };
+  const bullets = (items?: string[]) => (items ?? []).map((t) => `- ${t}`);
+  out.push(`Statement of work: ${p.title ?? 'Prototype'}`, p.summary ?? '');
+  section('What it will help you decide', p.decision ? [p.decision] : []);
+  section('Who it is for', [...(p.audience ? [p.audience] : []), ...(p.users ?? []).map((u) => `- ${u.role}: ${u.focus}`)]);
+  section('How it works', (p.workflow ?? []).map((s, n) => `${n + 1}. ${s}`));
+  section('Screens', (p.screens ?? []).map((s) => `- ${s.name}: ${s.purpose}`));
+  section("What's included", bullets(p.included));
+  section("What we'll simulate", bullets(p.simulated));
+  section('Not included in this prototype', bullets(p.notIncluded));
+  section("Assumptions we've made", bullets(p.assumptions));
+  section("How we'll know it worked", bullets(p.success));
+  section('Questions still open', bullets(p.openQuestions));
+  return out.join('\n').trim();
 }
 
 export interface Activity {
