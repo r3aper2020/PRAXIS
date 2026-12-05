@@ -53,8 +53,17 @@ export interface Inquiry {
 }
 
 /** Discovery questions drafted by Claude (functions/src/discovery.ts). */
+export type Priority = 'critical' | 'important' | 'optional';
+export type Readiness = 'needs-discovery' | 'needs-clarification' | 'ready';
+export const READINESS_LABEL: Record<Readiness, string> = {
+  'needs-discovery': 'Needs discovery',
+  'needs-clarification': 'Needs minor clarification',
+  ready: 'Ready for scoping',
+};
+
 export interface DiscoveryQuestion {
   id: string;
+  priority?: Priority;
   /** 'idea': a suggestion to raise on the call that could make the prototype stronger. */
   kind?: 'need' | 'idea';
   topic: string;
@@ -73,7 +82,12 @@ export interface DiscoveryQuestion {
 export interface Discovery {
   status: 'drafting' | 'ready' | 'failed';
   summary?: string;
-  /** The first prototype as Claude pictures it: one line per screen or step. */
+  /** Reasonable decisions the engineer could make without more input (not confirmed). */
+  assumptions?: string[];
+  /** Scope risks, competing priorities and things to simplify. */
+  scope?: string[];
+  readiness?: { status: Readiness; reason: string };
+  /** Older analyses only. */
   sketch?: string[];
   flags?: string[];
   questions?: DiscoveryQuestion[];

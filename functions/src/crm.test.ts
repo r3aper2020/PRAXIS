@@ -75,11 +75,11 @@ test('redrafts keep answers, your questions and your edits, with stable ids', as
     { id: 'q_e', topic: 'Scope and must-haves', question: 'Reworded by us', why: '', timing: 'call' as const, answered: false, answer: '', edited: true },
     { id: 'q_f', topic: 'Goals and outcomes', question: 'Same text again', why: '', timing: 'call' as const, answered: false, answer: '' },
   ];
-  const out = toStored({ summary: '', sketch: [], flags: [], questions: [
-    { kind: 'need', topic: 'Who uses it', question: 'Who would use this?', why: 'x', timing: 'before' },
-    { kind: 'need', topic: 'Screens and steps', question: 'What is a must-have?', why: 'y', timing: 'call' },
-    { kind: 'need', topic: 'Goal of the prototype', question: 'Same text again', why: 'z', timing: 'call' },
-    { kind: 'idea', topic: 'Ideas to make it stronger', question: 'Would a summary screen help?', why: 'w', timing: 'call' },
+  const out = toStored({ understanding: '', assumptions: [], scope: [], readiness: { status: 'needs-discovery', reason: '' }, questions: [
+    { kind: 'need', topic: 'Users and priorities', question: 'Who would use this?', priority: 'critical', why: 'x', timing: 'before' },
+    { kind: 'need', topic: 'Features and functionality', question: 'What is a must-have?', priority: 'important', why: 'y', timing: 'call' },
+    { kind: 'need', topic: 'Business objective', question: 'Same text again', priority: 'optional', why: 'z', timing: 'call' },
+    { kind: 'idea', topic: 'Ideas to make it stronger', question: 'Would a summary screen help?', priority: 'optional', why: 'w', timing: 'call' },
   ] }, previous);
   const find = (t: string) => out.find((q) => q.question === t);
   assert.equal(find('Who would use this?')?.answer, 'Ops team');
@@ -93,6 +93,21 @@ test('redrafts keep answers, your questions and your edits, with stable ids', as
   assert.equal(new Set(out.map((q) => q.id)).size, out.length);
   assert.equal(find('Would a summary screen help?')?.kind, 'idea');
   assert.equal(find('Same text again')?.kind, 'need');
+  assert.equal(find('Same text again')?.priority, 'optional');
+});
+
+test('a reassessment shows Claude every current question with its status and answer', async () => {
+  const { describe } = await import('./discovery.js');
+  const text = describe({ name: 'Kat', message: 'A booking tool' }, ['Team note: prefers calls after 2pm'], [
+    { id: 'a', topic: '', question: 'Who books?', why: '', timing: 'before', answered: true, answer: 'Front desk', answeredBy: 'client' },
+    { id: 'b', topic: '', question: 'Which clinic first?', why: '', timing: 'call', answered: false, answer: '' },
+    { id: 'c', topic: '', question: 'Do you have a logo?', why: '', timing: 'before', answered: false, answer: '', source: 'you' },
+  ]);
+  assert.match(text, /\[answered\] Who books\?\n  Answer \(from the client\): Front desk/);
+  assert.match(text, /\[open\] Which clinic first\?/);
+  assert.match(text, /\[added by the team, keep\] Do you have a logo\?/);
+  assert.match(text, /Team note: prefers calls after 2pm/);
+  assert.doesNotMatch(describe({ message: 'x' }, []), /current_questions/);
 });
 
 test('clients only see unanswered pre-call questions (and their own answers)', async () => {

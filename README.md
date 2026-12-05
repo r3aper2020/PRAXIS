@@ -86,14 +86,19 @@ client page:
     discovery progress and key dates. At the bottom, permanent deletion of the
     person or, when they sent several, of one request (`deleteInquiry`, which
     first cancels an upcoming Cal.com call).
-  - **Discovery**: Claude's read of the request, a sketch of the first
-    prototype as it pictures it, and the questions to confirm or correct that
-    sketch (before the call, on the call), plus "Ideas to make it stronger"
-    to raise on the call (`draftDiscovery`, Claude Opus 5.5,
-    `ANTHROPIC_API_KEY`). With the questions you can: tick off and answer them; edit, add or remove
-    questions; or draft again (`regenerateDiscovery`) using notes, emails and
-    answers so far (your answers, edits and added questions are kept).
-    Nothing is sent to the client automatically.
+  - **Discovery**: Claude acts as the Praxis RPT Discovery Analyst
+    (`functions/src/discovery.ts`, Claude Opus 5.5, `ANTHROPIC_API_KEY`):
+    project understanding (confirmed facts only), a readiness status (Needs
+    discovery / Needs minor clarification / Ready for scoping), recommended
+    assumptions, scope considerations, and questions grouped by category,
+    each with a priority (critical / important / optional) and a rationale
+    for the team, plus optional "Ideas to make it stronger" for the call.
+    It runs when an inquiry arrives (`draftDiscovery`), reassesses on its own
+    when the client sends answers (`reassessOnAnswers`), and on "Reassess"
+    (`regenerateDiscovery`); a reassessment sees the notes, emails, questions
+    and answers so far and builds on them. You can tick off and answer
+    questions, and edit, add or remove them; answers, your questions and your
+    edits survive a reassessment. Nothing is sent to the client automatically.
     - **Questions link**: "Email them to …" sends an "Answer the questions"
       button to a private page, `/q/<token>` (`src/pages/questionnaire.astro`,
       served by the `questionnaire` function). It shows only the open pre-call

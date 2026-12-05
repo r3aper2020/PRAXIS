@@ -13,6 +13,7 @@ import {
   groupPeople,
   isClosed,
   isDue,
+  READINESS_LABEL,
   setStatus,
   shortDate,
   startOfDay,
@@ -641,7 +642,16 @@ function Overview({
       detail: `${openBefore} question${openBefore === 1 ? '' : 's'} Claude drafted. Review them first.`,
       action: btn('Review', () => onTab('discovery')),
     });
-  if (d?.status === 'drafting') todo.push({ key: 'dd', icon: 'spark', tone: 'bg-emerald-400/15 text-emerald-200', title: 'Claude is drafting discovery questions' });
+  if (d?.status === 'drafting') todo.push({ key: 'dd', icon: 'spark', tone: 'bg-emerald-400/15 text-emerald-200', title: 'Claude is analyzing the request' });
+  if (d?.status === 'ready' && d.readiness?.status === 'ready' && !closed)
+    todo.push({
+      key: 'scope',
+      icon: 'spark',
+      tone: 'bg-emerald-400/15 text-emerald-200',
+      title: 'Ready for scoping',
+      detail: d.readiness.reason || undefined,
+      action: btn('Review', () => onTab('discovery')),
+    });
 
   const chips = sourceRows(i, projectNames).map(([k, v]) => (k === 'Came in through' ? v : `${k}: ${v}`));
   const long = (i.message ?? '').length > 320 || (i.message ?? '').split('\n').length > 5;
@@ -774,9 +784,14 @@ function Overview({
               }
             >
               {d?.status === 'drafting' ? (
-                <p className="text-sm text-muted">Claude is drafting questions…</p>
+                <p className="text-sm text-muted">Claude is analyzing…</p>
               ) : qs.length ? (
                 <div className="grid gap-3">
+                  {d?.readiness && (
+                    <p className={`text-sm font-medium ${d.readiness.status === 'ready' ? 'text-emerald-200' : d.readiness.status === 'needs-clarification' ? 'text-sky-200' : 'text-amber-200'}`}>
+                      {READINESS_LABEL[d.readiness.status]}
+                    </p>
+                  )}
                   <MiniMeter label="Before the call" list={before} />
                   <MiniMeter label="On the call" list={onCall} />
                   <p className="text-xs text-muted-2">

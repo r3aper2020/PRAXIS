@@ -3,9 +3,28 @@ import { addDoc, collection, doc, serverTimestamp, updateDoc } from 'firebase/fi
 import { httpsCallable } from 'firebase/functions';
 import { firebase } from '../lib/firebase';
 import type { EmailPreset } from './parts';
-import { dayLabel, errorMessage, fmt, newQuestionId, type DiscoveryQuestion, type Inquiry } from './shared';
+import {
+  dayLabel,
+  errorMessage,
+  fmt,
+  newQuestionId,
+  READINESS_LABEL,
+  type DiscoveryQuestion,
+  type Inquiry,
+  type Priority,
+  type Readiness,
+} from './shared';
 
 const TOPIC_ORDER = [
+  'Business objective',
+  'Decision and success criteria',
+  'Users and priorities',
+  'Core workflow',
+  'Features and functionality',
+  'Data and reporting',
+  'User experience',
+  'Constraints and dependencies',
+  // Earlier analyses used these:
   'Goal of the prototype',
   'Who uses it',
   'Screens and steps',
@@ -27,6 +46,18 @@ const TOPIC_ORDER = [
 const topicRank = (t: string) => {
   const n = TOPIC_ORDER.indexOf(t);
   return n === -1 ? 99 : n;
+};
+const PRIORITY_RANK: Record<Priority, number> = { critical: 0, important: 1, optional: 2 };
+const byPriority = (a: DiscoveryQuestion, b: DiscoveryQuestion) => PRIORITY_RANK[a.priority ?? 'important'] - PRIORITY_RANK[b.priority ?? 'important'];
+const PRIORITY_STYLE: Record<Priority, string> = {
+  critical: 'bg-red-400/15 text-red-200',
+  important: 'bg-sky-400/15 text-sky-200',
+  optional: 'bg-white/[0.06] text-muted',
+};
+const READINESS_STYLE: Record<Readiness, string> = {
+  'needs-discovery': 'border-amber-400/40 bg-amber-400/10 text-amber-100',
+  'needs-clarification': 'border-sky-400/40 bg-sky-400/10 text-sky-100',
+  ready: 'border-emerald-400/40 bg-emerald-400/10 text-emerald-100',
 };
 
 /**
@@ -159,7 +190,7 @@ export default function Discovery({
         {drafting ? (
           <>
             <Spark className="mx-auto h-8 w-8 animate-pulse text-emerald-300" />
-            <p className="mt-3 text-white/90">Claude is reading the request and drafting questions…</p>
+            <p className="mt-3 text-white/90">Claude is analyzing the request and suggesting questions…</p>
             <p className="mt-1 text-sm text-muted">This takes up to a minute. You can leave this page.</p>
           </>
         ) : d?.status === 'failed' ? (
@@ -174,9 +205,9 @@ export default function Discovery({
           <>
             <Spark className="mx-auto h-8 w-8 text-emerald-300" />
             <p className="mt-3 text-white/90">No discovery questions yet</p>
-            <p className="mt-1 text-sm text-muted">Claude drafts them from {first}'s request in about a minute.</p>
+            <p className="mt-1 text-sm text-muted">Claude analyzes {first}'s request in about a minute.</p>
             <button type="button" className="btn btn-primary btn-sm mt-4" onClick={regenerate}>
-              Draft questions
+              Analyze the request
             </button>
           </>
         )}
@@ -192,11 +223,26 @@ export default function Discovery({
       {/* Claude's read */}
       <section className="overflow-hidden rounded-xl border border-line bg-white/[0.02]" aria-labelledby="read-h">
         <div className="p-5">
-          <h2 id="read-h" className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-emerald-300/90">
-            <Spark className="h-4 w-4" />
-            Claude's read
-          </h2>
-          {d.summary && <p className="mt-3 text-[0.95rem] leading-relaxed text-white/90">{d.summary}</p>}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 id="read-h" className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-emerald-300/90">
+              <Spark className="h-4 w-4" />
+              Discovery analysis
+            </h2>
+          </div>
+          {d.readiness && (
+            <div className={`mt-3 rounded-lg border px-3.5 py-2.5 ${READINESS_STYLE[d.readiness.status]}`}>
+              <p className="text-sm font-medium">{READINESS_LABEL[d.readiness.status]}</p>
+              {d.readiness.reason && <p className="mt-0.5 text-sm opacity-85">{d.readiness.reason}</p>}
+            </div>
+          )}
+          {d.summary && (
+            <>
+              <p className="mt-4 text-xs font-medium text-white/70">Project understanding</p>
+              <p className="mt-1.5 text-[0.95rem] leading-relaxed text-white/90">{d.summary}</p>
+            </>
+          )}
+          <Bullets title="Recommended assumptions" note="Decisions we can make without asking. Not confirmed by the client." items={d.assumptions} dot="bg-sky-300" />
+          <Bullets title="Scope considerations" items={d.scope ?? d.flags} dot="bg-amber-300" titleTone="text-amber-200/90" />
           {(d.sketch ?? []).length > 0 && (
             <div className="mt-4">
               <p className="text-xs font-medium text-white/70">First prototype, as Claude pictures it</p>
@@ -209,19 +255,6 @@ export default function Discovery({
                 ))}
               </ol>
               <p className="mt-2 text-xs text-muted-2">The questions below are meant to confirm or correct this.</p>
-            </div>
-          )}
-          {(d.flags ?? []).length > 0 && (
-            <div className="mt-4">
-              <p className="text-xs font-medium text-amber-200/90">Worth checking</p>
-              <ul className="mt-1.5 grid gap-1.5">
-                {d.flags!.map((f) => (
-                  <li key={f} className="flex gap-2.5 text-sm leading-snug text-white/75">
-                    <span className="mt-[0.45rem] h-1.5 w-1.5 flex-none rounded-full bg-amber-300" aria-hidden="true" />
-                    {f}
-                  </li>
-                ))}
-              </ul>
             </div>
           )}
         </div>
@@ -237,9 +270,16 @@ export default function Discovery({
           </details>
         )}
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line px-5 py-2.5 text-xs text-muted-2">
-          <span>Drafted by Claude{d.generatedAt ? ` · ${fmt(d.generatedAt)}` : ''}. Review before sending anything.</span>
-          <button type="button" className="ml-auto text-xs text-muted hover:text-white" onClick={regenerate} title="Uses your notes, emails and answers so far, and keeps recorded answers">
-            Draft again
+          <span>
+            By Claude{d.generatedAt ? ` · ${fmt(d.generatedAt)}` : ''}. Suggestions only: review before sending anything. Reassesses on its own when {first} sends answers.
+          </span>
+          <button
+            type="button"
+            className="ml-auto text-xs text-muted hover:text-white"
+            onClick={regenerate}
+            title="Rereads the request, your notes, emails and every answer so far, and updates the questions. Answers, your questions and your edits are kept."
+          >
+            Reassess
           </button>
         </div>
       </section>
@@ -400,9 +440,9 @@ function Section({
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState('');
   const shown = hideAnswered ? list.filter((q) => !q.answered) : list;
-  const groups = [...shown.reduce((m, q) => m.set(q.topic, [...(m.get(q.topic) ?? []), q]), new Map<string, DiscoveryQuestion[]>())].sort(
-    (a, b) => topicRank(a[0]) - topicRank(b[0]),
-  );
+  const groups = [...shown.reduce((m, q) => m.set(q.topic, [...(m.get(q.topic) ?? []), q]), new Map<string, DiscoveryQuestion[]>())]
+    .sort((a, b) => topicRank(a[0]) - topicRank(b[0]))
+    .map(([topic, qs]) => [topic, [...qs].sort(byPriority)] as [string, DiscoveryQuestion[]]);
   const addIt = () => {
     const text = draft.trim();
     if (!text) return;
@@ -638,7 +678,14 @@ function QuestionRow({
             )}
           </div>
         )}
-        {q.why && mode !== 'edit' && <p className="mt-0.5 text-xs text-muted-2">{q.why}</p>}
+        {mode !== 'edit' && (q.priority || q.why) && (
+          <p className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-xs text-muted-2">
+            {q.priority && q.kind !== 'idea' && (
+              <span className={`rounded px-1.5 py-px text-[0.65rem] font-medium uppercase tracking-wider ${PRIORITY_STYLE[q.priority]}`}>{q.priority}</span>
+            )}
+            {q.why && <span>{q.why}</span>}
+          </p>
+        )}
 
         {mode === 'answer' ? (
           <div className="mt-2">
@@ -854,6 +901,27 @@ function ReplyMatcher({
       )}
       {error && <p className="mt-3 text-sm text-red-300" role="alert">{error}</p>}
     </section>
+  );
+}
+
+/** A titled list in the analysis card; nothing when empty. */
+function Bullets({ title, note, items, dot, titleTone = 'text-white/70' }: { title: string; note?: string; items?: string[]; dot: string; titleTone?: string }) {
+  if (!items?.length) return null;
+  return (
+    <div className="mt-4">
+      <p className={`text-xs font-medium ${titleTone}`}>
+        {title}
+        {note && <span className="font-normal text-muted-2"> · {note}</span>}
+      </p>
+      <ul className="mt-1.5 grid gap-1.5">
+        {items.map((t) => (
+          <li key={t} className="flex gap-2.5 text-sm leading-snug text-white/75">
+            <span className={`mt-[0.45rem] h-1.5 w-1.5 flex-none rounded-full ${dot}`} aria-hidden="true" />
+            {t}
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
