@@ -4,14 +4,30 @@ import { httpsCallable } from 'firebase/functions';
 import { firebase } from '../lib/firebase';
 import Build from './Build';
 import type { EmailPreset } from './parts';
-import { dayLabel, errorMessage, fmt, planToText, READINESS_LABEL, sowBlockers, sowSections, usd, type Inquiry, type SowSection } from './shared';
+import {
+  dayLabel,
+  errorMessage,
+  estimateHours,
+  fmt,
+  planToText,
+  READINESS_LABEL,
+  readyBlockers,
+  SOW_STATE_LABEL,
+  sowSections,
+  sowState,
+  SPRINT_TERMS,
+  usd,
+  type Inquiry,
+  type SowSection,
+} from './shared';
 
 /**
  * The Plan tab: the statement of work Claude drafts from discovery
  * (functions/src/plan.ts). The engineer reviews it, revises it with Claude,
- * sets the price, and sends it to the client through the email panel, where
- * the text can still be edited. The deliverables and terms come from
- * SPRINT_TERMS, not from Claude. Team notes never leave this page.
+ * sets the price and delivery, and sends it to the client through the email
+ * panel, where the text can still be edited. It moves from draft (sent for
+ * review) to ready for approval to approved. The deliverables and terms come
+ * from SPRINT_TERMS, not from Claude. The internal assessment never leaves this page.
  */
 
 
@@ -86,11 +102,12 @@ function ClientPlan({ inquiry: i, onEmail, onTab, onApproved }: Props & { onAppr
     }
   };
 
-  const setApproved = async (approved: boolean) => {
+  /** Moves the statement of work between draft, ready for approval and approved. */
+  const mark = async (field: 'readyAt' | 'approvedAt', on: boolean) => {
     setProblem(null);
     try {
-      await updateDoc(doc(firebase().db, 'inquiries', i.id), { 'plan.approvedAt': approved ? serverTimestamp() : null, updatedAt: serverTimestamp() });
-      if (approved) onApproved();
+      await updateDoc(doc(firebase().db, 'inquiries', i.id), { [`plan.${field}`]: on ? serverTimestamp() : null, updatedAt: serverTimestamp() });
+      if (field === 'approvedAt' && on) onApproved();
     } catch {
       setProblem('Could not save. Please try again.');
     }
@@ -123,13 +140,16 @@ function ClientPlan({ inquiry: i, onEmail, onTab, onApproved }: Props & { onAppr
 
   const send = () => {
     if (!p) return;
+    const ready = sowState(p) === 'ready';
     onEmail({
       kind: 'plan',
-      subject: `Statement of work for your approval: ${p.title ?? 'your prototype'}`,
+      subject: ready ? `Statement of work for your approval: ${p.title ?? 'your prototype'}` : `Draft statement of work for your review: ${p.title ?? 'your prototype'}`,
       body: [
         `Hi ${first},`,
         '',
-        "Here's the statement of work for your prototype, based on your idea and your answers. Please read it through and reply to approve it, or tell us what should change.",
+        ready
+          ? "Here's the final statement of work for your prototype. Please read it through and reply to approve it, or tell us what should change."
+          : "Here's a draft statement of work for your prototype, based on your idea and your answers. Please review the proposed scope and let us know what you would like to change.",
         '',
         planToText(p, client),
       ].join('\n'),
@@ -184,99 +204,126 @@ function ClientPlan({ inquiry: i, onEmail, onTab, onApproved }: Props & { onAppr
   /* ---------------------------------------------- Ready */
 
   const stale = !!(i.discovery?.generatedAt && p.basedOn && i.discovery.generatedAt.toMillis() > p.basedOn.toMillis());
-  const blockers = p.approvedAt ? [] : sowBlockers(p);
-  const docStatus = p.approvedAt ? 'Approved' : p.sentAt ? 'Sent for approval' : 'Draft';
+  const state = sowState(p);
+  const blockers = state === 'draft' ? readyBlockers(p) : [];
+  const open = p.openQuestions?.length ?? 0;
+  const markReady = () => {
+    if (open && !window.confirm(`${open === 1 ? 'One question is' : `${open} questions are`} still open. Mark it ready for approval anyway?`)) return;
+    void mark('readyAt', true);
+  };
 
   return (
     <div className="grid gap-6">
       <section className="rounded-xl border border-line bg-white/[0.02] p-5" aria-labelledby="plan-h">
-        <p id="plan-h" className="text-xs font-medium uppercase tracking-wider text-emerald-300/90">Statement of work · draft by Claude</p>
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <p id="plan-h" className="text-xs font-medium uppercase tracking-wider text-emerald-300/90">Statement of work</p>
+          <span className={`rounded-full px-2.5 py-0.5 text-xs ${state === 'approved' ? 'bg-emerald-400/15 text-emerald-200' : state === 'ready' ? 'bg-sky-400/15 text-sky-200' : 'bg-white/[0.07] text-white/80'}`}>
+            {SOW_STATE_LABEL[state]}
+          </span>
+        </div>
+
         <div className="mt-4 flex flex-wrap items-center gap-2">
-          {!p.approvedAt && (
-            <button type="button" className="btn btn-primary btn-sm" onClick={send} disabled={blockers.length > 0}>
-              {p.sentAt ? 'Send for approval again' : 'Send for approval'}
+          {state !== 'approved' && (
+            <button type="button" className="btn btn-primary btn-sm" onClick={send}>
+              {state === 'ready' ? 'Send for approval' : 'Send draft for review'}
             </button>
           )}
           <button type="button" className="btn btn-ghost btn-sm" onClick={copy}>
             {copied ? 'Copied' : 'Copy as text'}
           </button>
-          {!p.approvedAt && (
+          {state === 'draft' && (
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => setRevising((r) => !r)} aria-expanded={revising}>
               Revise or redraft
             </button>
           )}
         </div>
-        {!p.approvedAt && (
+        <p className="mt-3 text-xs text-muted-2">
+          Drafted by Claude{p.generatedAt ? ` · ${fmt(p.generatedAt)}` : ''}
+          {p.sentAt ? ` · Last sent to ${first} ${dayLabel.format(p.sentAt.toDate())}` : ' · Not sent yet'}. You can edit the email before it goes out.
+        </p>
+
+        {state === 'draft' && (
           <div className="mt-4 grid gap-3 rounded-lg border border-line p-3 sm:grid-cols-[9rem_1fr_auto] sm:items-end">
             <label className="text-sm text-muted">
               Price (USD)
               <input className="input mt-1" inputMode="numeric" placeholder="e.g. 995" value={price} onChange={(e) => setPrice(e.target.value)} />
             </label>
             <label className="text-sm text-muted">
-              Delivery <span className="text-muted-2">(optional)</span>
-              <input
-                className="input mt-1"
-                maxLength={200}
-                placeholder="Within 3 to 5 business days of approval and payment"
-                value={delivery}
-                onChange={(e) => setDelivery(e.target.value)}
-              />
+              Delivery
+              <input className="input mt-1" maxLength={200} placeholder="e.g. Within 5 business days of approval and payment" value={delivery} onChange={(e) => setDelivery(e.target.value)} />
             </label>
             <button type="button" className="btn btn-ghost btn-sm" onClick={saveTerms}>
               {termsSaved ? 'Saved' : 'Save'}
             </button>
+            <p className="text-xs text-muted-2 sm:col-span-3">
+              Use the{' '}
+              <button type="button" className="underline hover:text-white" onClick={() => setDelivery(SPRINT_TERMS.standardDelivery)}>
+                standard Sprint timing
+              </button>{' '}
+              only if you're confident it qualifies. Until both are set, the client sees "To be confirmed".
+            </p>
           </div>
         )}
+
+        <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-line pt-3 text-sm">
+          {state === 'draft' && (
+            <>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={markReady} disabled={blockers.length > 0}>
+                Mark ready for approval
+              </button>
+              <span className="text-xs text-muted-2">When you've reviewed the scope and the client's feedback, and the price and delivery are final.</span>
+            </>
+          )}
+          {state === 'ready' && (
+            <>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => mark('approvedAt', true)}>
+                Mark approved
+              </button>
+              <span className="text-xs text-muted-2">When {first} replies to approve it. Claude then writes the build plan.</span>
+              <button type="button" className="text-xs text-muted hover:text-white" onClick={() => mark('readyAt', false)}>
+                Back to draft
+              </button>
+            </>
+          )}
+          {state === 'approved' && (
+            <>
+              <span className="text-emerald-200">
+                Approved by {first} · {dayLabel.format(p.approvedAt!.toDate())}
+                {p.price ? ` · ${usd(p.price)}` : ''}
+              </span>
+              <button type="button" className="text-xs text-muted hover:text-white" onClick={() => mark('approvedAt', false)}>
+                Undo
+              </button>
+              <span className="w-full text-xs text-muted-2">A copy is kept as approved. Changes to the scope from here need the client's approval again.</span>
+            </>
+          )}
+        </div>
+
         {blockers.length > 0 && (
           <ul className="mt-3 grid gap-1 rounded-lg bg-amber-400/[0.08] px-3 py-2 text-sm text-amber-100/90">
-            <li className="font-medium">Before you send it:</li>
+            <li className="font-medium">Before it's ready for approval:</li>
             {blockers.map((b) => (
               <li key={b}>· {b}</li>
             ))}
           </ul>
         )}
-        {!p.approvedAt && !blockers.length && !!p.openQuestions?.length && (
-          <p className="mt-3 rounded-lg bg-amber-400/[0.08] px-3 py-2 text-sm text-amber-100/90">
-            {p.openQuestions.length === 1 ? 'One question is' : `${p.openQuestions.length} questions are`} still open (below). Settle anything that could change the scope or price before sending.
-          </p>
-        )}
-        <p className="mt-3 text-xs text-muted-2">
-          Drafted by Claude{p.generatedAt ? ` · ${fmt(p.generatedAt)}` : ''}
-          {p.sentAt ? ` · Sent to ${first} ${dayLabel.format(p.sentAt.toDate())}` : ' · Not sent yet'}
-          {p.approvedAt ? '. Approved, so it can no longer be revised.' : '. You can edit the email before it goes out.'}
-        </p>
-        <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-line pt-3 text-sm">
-          {p.approvedAt ? (
-            <>
-              <span className="text-emerald-200">Approved by {first} · {dayLabel.format(p.approvedAt.toDate())}</span>
-              <button type="button" className="text-xs text-muted hover:text-white" onClick={() => setApproved(false)}>
-                Undo
-              </button>
-            </>
-          ) : (
-            <>
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setApproved(true)}>
-                Mark approved
-              </button>
-              <span className="text-xs text-muted-2">When {first} replies to approve it. Claude then writes the build plan.</span>
-            </>
-          )}
-        </div>
-        {stale && (
+        {stale && state === 'draft' && (
           <p className="mt-3 rounded-lg bg-amber-400/[0.08] px-3 py-2 text-sm text-amber-100/90">
             Discovery has new answers since this was drafted. Revise to bring it up to date.
           </p>
         )}
-        {revising && (
+        {revising && state === 'draft' && (
           <div className="mt-4 rounded-lg border border-line p-3">
-            <label htmlFor="plan-guidance" className="text-sm text-muted">What should change? Optional. Revise keeps this draft and changes it; Start a new draft writes a new one from the latest discovery.</label>
+            <label htmlFor="plan-guidance" className="text-sm text-muted">
+              What should change? Optional. Revise keeps this draft and changes it; Start a new draft writes a new one from the latest discovery.
+            </label>
             <textarea
               id="plan-guidance"
               className="input mt-1 min-h-[5rem]"
               rows={3}
               maxLength={3000}
               autoFocus
-              placeholder="e.g. Make the patient side phone-first, and drop the reports screen."
+              placeholder="e.g. The client wants owners to approve big repairs. Add that, and drop the weekly email preview."
               value={guidance}
               onChange={(e) => setGuidance(e.target.value)}
             />
@@ -287,7 +334,7 @@ function ClientPlan({ inquiry: i, onEmail, onTab, onApproved }: Props & { onAppr
               <button
                 type="button"
                 className="btn btn-ghost btn-sm"
-                onClick={() => window.confirm('Replace this draft with a new one from the latest discovery? The price you set is kept.') && draft(guidance, true)}
+                onClick={() => window.confirm('Replace this draft with a new one from the latest discovery? The price and delivery you set are kept.') && draft(guidance, true)}
               >
                 Start a new draft
               </button>
@@ -309,60 +356,102 @@ function ClientPlan({ inquiry: i, onEmail, onTab, onApproved }: Props & { onAppr
             <dt className="text-muted-2">Client</dt>
             <dd className="text-white/85">{client}</dd>
             <dt className="text-muted-2">Engagement</dt>
-            <dd className="text-white/85">Prototype Sprint{p.price ? ` · ${usd(p.price)}` : ''}</dd>
+            <dd className="text-white/85">Prototype Sprint</dd>
             <dt className="text-muted-2">Status</dt>
-            <dd className="text-white/85">{docStatus}</dd>
+            <dd className="text-white/85">{SOW_STATE_LABEL[state]}</dd>
           </dl>
-          {sowSections(p).map((sec) => (
+          {sowSections(p).map((sec, n) => (
             <section key={sec.title} className="mt-8">
-              <h3 className="text-base text-white">{sec.title}</h3>
+              <h3 className="text-base text-white">
+                <span className="num mr-2 text-muted-2">{String(n + 1).padStart(2, '0')}</span>
+                {sec.title}
+              </h3>
               <SowBody sec={sec} />
             </section>
           ))}
         </article>
       </section>
 
-      {(!!p.openQuestions?.length || !!p.teamNotes?.length || !!p.sizing) && (
-        <section className="rounded-xl border border-dashed border-line p-4" aria-labelledby="team-h">
-          <h3 id="team-h" className="text-xs font-medium uppercase tracking-wider text-muted-2">For the team · not sent</h3>
-          {p.sizing && (
-            <p className={`mt-3 text-sm ${p.sizing.fit === 'larger' ? 'text-amber-100/90' : 'text-white/80'}`}>
-              <span className="font-medium">{p.sizing.fit === 'larger' ? 'Bigger than a Sprint. ' : 'Fits a Sprint. '}</span>
-              {p.sizing.note}
-            </p>
-          )}
-          {!!p.openQuestions?.length && (
-            <>
-              <p className="mt-3 text-xs font-medium text-amber-200/90">Still open</p>
-              <ul className="mt-1.5 grid gap-1.5 text-sm text-white/80">
-                {p.openQuestions.map((t) => (
-                  <li key={t} className="flex gap-2.5">
-                    <span className="mt-[0.45rem] h-1.5 w-1.5 flex-none rounded-full bg-amber-300" aria-hidden="true" />
-                    {t}
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-          {!!p.teamNotes?.length && (
-            <>
-              <p className="mt-3 text-xs font-medium text-white/70">Notes for the build</p>
-              <ul className="mt-1.5 grid gap-1.5 text-sm text-white/75">
-                {p.teamNotes.map((t) => (
-                  <li key={t} className="flex gap-2.5">
-                    <span className="mt-[0.45rem] h-1.5 w-1.5 flex-none rounded-full bg-white/30" aria-hidden="true" />
-                    {t}
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-        </section>
-      )}
+      <Internal plan={p} />
     </div>
   );
 }
 
+const REC_LABEL = { sprint: 'Fits a Sprint', 'sprint-if-simplified': 'Fits a Sprint only if simplified', larger: 'Larger than a Sprint' } as const;
+
+/** Everything only the team sees: Claude's effort estimate, open questions, defaults, suggestions and notes. */
+function Internal({ plan: p }: { plan: NonNullable<Inquiry['plan']> }) {
+  const e = p.estimate;
+  const hours = e ? estimateHours(e) : null;
+  const lists: [string, string[] | undefined, string][] = [
+    ['Still open', p.openQuestions, 'bg-amber-300'],
+    ['Engineering decisions (no client approval needed)', p.decisions, 'bg-white/30'],
+    ['Suggestions (not in scope)', p.suggestions, 'bg-sky-300'],
+    ['Notes for the build', p.teamNotes, 'bg-white/30'],
+  ];
+  if (!e && !lists.some(([, items]) => items?.length)) return null;
+  return (
+    <section className="rounded-xl border border-dashed border-line p-4" aria-labelledby="team-h">
+      <h3 id="team-h" className="text-xs font-medium uppercase tracking-wider text-muted-2">For the team · never sent</h3>
+      {e && hours && (
+        <div className="mt-3">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <p className="text-sm text-white">Scope assessment</p>
+            <span className={`rounded-full px-2.5 py-0.5 text-xs ${e.recommendation === 'sprint' ? 'bg-white/[0.07] text-white/80' : 'bg-amber-400/15 text-amber-200'}`}>
+              {REC_LABEL[e.recommendation]}
+            </span>
+          </div>
+          <p className="mt-1 text-xs text-muted-2">Claude's illustrative estimate, not a measured time. You decide the engagement and price.</p>
+          <table className="mt-3 w-full text-sm">
+            <tbody>
+              {e.breakdown.map((r) => (
+                <tr key={r.area} className="border-t border-line align-top">
+                  <td className="py-1.5 pr-3 text-white/85">
+                    {r.area}
+                    <span className="block text-xs text-muted-2">{r.drivers}</span>
+                  </td>
+                  <td className="num py-1.5 text-right text-white/80">{r.minutes} min</td>
+                </tr>
+              ))}
+              <tr className="border-t border-line">
+                <td className="py-1.5 pr-3 text-white">Estimated implementation</td>
+                <td className="num py-1.5 text-right text-white">{hours.work} h</td>
+              </tr>
+              <tr>
+                <td className="py-1 pr-3 text-white/80">With {e.contingencyPercent}% contingency</td>
+                <td className="num py-1 text-right text-white/80">{hours.withContingency} h</td>
+              </tr>
+            </tbody>
+          </table>
+          {e.basis && <p className="mt-2 text-sm text-white/75">{e.basis}</p>}
+          <p className="mt-1 text-xs text-muted-2">Discovery, client communication and the round of changes can take more time.</p>
+          <Bullets title="Risks" items={e.risks} dot="bg-amber-300" />
+          <Bullets title="Could be simplified or deferred" items={e.simplify} dot="bg-white/30" />
+        </div>
+      )}
+      {lists.map(([title, items, dot]) => (
+        <Bullets key={title} title={title} items={items} dot={dot} />
+      ))}
+    </section>
+  );
+}
+
+function Bullets({ title, items, dot }: { title: string; items?: string[]; dot: string }) {
+  if (!items?.length) return null;
+  return (
+    <>
+      <p className="mt-4 text-xs font-medium text-white/70">{title}</p>
+      <ul className="mt-1.5 grid gap-1.5 text-sm text-white/80">
+        {items.map((t) => (
+          <li key={t} className="flex gap-2.5">
+            <span className={`mt-[0.45rem] h-1.5 w-1.5 flex-none rounded-full ${dot}`} aria-hidden="true" />
+            {t}
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
 
 const dot = <span className="mt-[0.6rem] h-1.5 w-1.5 flex-none rounded-full bg-accent/80" aria-hidden="true" />;
 
@@ -387,19 +476,28 @@ function SowBody({ sec }: { sec: SowSection }) {
         ))}
       </dl>
     );
-  if (sec.kind === 'people')
+  if (sec.kind === 'objective')
     return (
-      <ul className="mt-3 grid gap-2.5 text-[0.95rem] leading-relaxed">
-        {sec.items.map((r) => (
-          <li key={r.name} className="flex gap-3">
-            {dot}
-            <span>
-              <span className="text-white">{r.name}</span>
-              <span className="text-white/80">: {r.text}</span>
-            </span>
-          </li>
+      <div className="mt-2 text-[0.95rem] leading-relaxed text-white/85">
+        {sec.items.map((o) => (
+          <div key={o.primary}>
+            <p>{o.primary}</p>
+            {o.secondary.length > 0 && (
+              <>
+                <p className="mt-3 text-white/70">It will also help you evaluate:</p>
+                <ul className="mt-1.5 grid gap-2">
+                  {o.secondary.map((t) => (
+                    <li key={t} className="flex gap-3">
+                      {dot}
+                      {t}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </div>
         ))}
-      </ul>
+      </div>
     );
   if (sec.kind === 'parts')
     return (

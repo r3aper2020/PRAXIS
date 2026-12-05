@@ -99,14 +99,22 @@ export interface Discovery {
   generatedAt?: Timestamp | null;
   error?: string;
 }
+export interface PlanEstimate {
+  breakdown: { area: string; minutes: number; drivers: string }[];
+  contingencyPercent: number;
+  basis: string;
+  risks: string[];
+  simplify: string[];
+  recommendation: 'sprint' | 'sprint-if-simplified' | 'larger';
+}
+
 export interface PrototypePlan {
   status: 'drafting' | 'ready' | 'failed';
-  // What the client reads and approves (Claude's draft).
+  // What the client reads (Claude's draft).
   title?: string;
   overview?: string;
   objective?: string;
   evaluate?: string[];
-  experience?: { name: string; text: string }[];
   scope?: { area: string; items: string[] }[];
   sampleData?: string;
   exclusions?: string[];
@@ -114,26 +122,33 @@ export interface PrototypePlan {
   // Set by the engineer, never by Claude.
   /** Whole US dollars. */
   price?: number | null;
-  /** Delivery wording when it differs from the standard Sprint. */
+  /** The delivery commitment, e.g. the standard Sprint wording. */
   delivery?: string | null;
   // Internal; never sent to the client.
-  sizing?: { fit: 'sprint' | 'larger'; note: string };
+  estimate?: PlanEstimate;
   openQuestions?: string[];
+  decisions?: string[];
+  suggestions?: string[];
   teamNotes?: string[];
-  // Earlier drafts only.
-  goals?: string[];
-  roles?: { name: string; canDo: string }[];
-  areas?: { name: string; description: string; canDo: string[] }[];
-  notIncluded?: string[];
   model?: string;
   generatedAt?: Timestamp | null;
   /** The discovery analysis it was drafted from. */
   basedOn?: Timestamp | null;
   sentAt?: Timestamp | null;
+  /** Marked by an admin once the scope, price and delivery are final. */
+  readyAt?: Timestamp | null;
   /** Marked by an admin when the client approves the statement of work. */
   approvedAt?: Timestamp | null;
   error?: string;
 }
+
+/** Where the statement of work stands: a draft to review, ready for the client's approval, or approved. */
+export type SowState = 'draft' | 'ready' | 'approved';
+export const sowState = (p: PrototypePlan): SowState => (p.approvedAt ? 'approved' : p.readyAt ? 'ready' : 'draft');
+export const SOW_STATE_LABEL: Record<SowState, string> = { draft: 'Draft for review', ready: 'Ready for approval', approved: 'Approved' };
+
+/** The public site, from the site's own configuration (astro.config.mjs). */
+const SITE = String(import.meta.env.SITE ?? 'https://praxis-rpt.com').replace(/\/+$/, '');
 
 /**
  * The commercial terms of every Prototype Sprint, worded from the site's terms
@@ -146,13 +161,11 @@ export const SPRINT_TERMS = {
     'One round of changes within the approved scope',
     'The prototype and its source code, which are yours once paid in full',
   ],
-  delivery: 'Within 3 to 5 business days of approval and payment',
+  /** Only for a project the engineer confirms qualifies as a standard Sprint. */
+  standardDelivery: 'Within 3 to 5 business days of approval and payment',
   payment: 'Due when you approve this statement of work',
   changes: 'New functionality beyond this scope is a change of scope. We will estimate it separately, and nothing is added without your approval.',
-  approval: [
-    'Reply to approve this statement of work, or tell us what should change. Work begins once it is approved and paid.',
-    'Our terms of service apply: https://praxis-rpt.com/terms',
-  ],
+  termsUrl: `${SITE}/terms`,
 };
 
 export const usd = (n: number) => `$${n.toLocaleString('en-US')}`;
@@ -160,44 +173,58 @@ export const usd = (n: number) => `$${n.toLocaleString('en-US')}`;
 /** One section of the statement of work as the client reads it. */
 export type SowSection =
   | { title: string; kind: 'list' | 'text'; items: string[] }
-  | { title: string; kind: 'people'; items: { name: string; text: string }[] }
+  | { title: string; kind: 'objective'; items: { primary: string; secondary: string[] }[] }
   | { title: string; kind: 'terms'; items: { name: string; text: string }[] }
   | { title: string; kind: 'parts'; items: { name: string; bullets: string[] }[] };
 
-/** The statement of work as the client reads it: one source for the page and the email. */
+/** The client's action, which depends on where the document stands. */
+function approvalText(p: PrototypePlan): string[] {
+  const terms = `Our terms of service apply: ${SPRINT_TERMS.termsUrl}`;
+  const state = sowState(p);
+  if (state === 'approved')
+    return [`Approved on ${dayLabel.format(p.approvedAt!.toDate())}. Work proceeds under the payment and delivery terms above.`, terms];
+  if (state === 'ready') return ['To approve this statement of work, reply to confirm your approval. Work begins once it is approved and payment is received.', terms];
+  return ["This is a draft for your review. Please review the proposed scope and let us know what you would like to change. We'll then send the final version for your approval."];
+}
+
+/** The statement of work as the client reads it, in its eight standard sections: one source for the page and the email. */
 export function sowSections(p: PrototypePlan): SowSection[] {
-  const scope = p.scope ?? (p.areas ?? []).map((a) => ({ area: a.name, items: a.canDo ?? [] }));
-  const people = p.experience ?? (p.roles ?? []).map((r) => ({ name: r.name, text: r.canDo }));
   const sections: SowSection[] = [
-    { title: 'Project overview', kind: 'text', items: (p.overview ?? '').split(/\n\s*\n/).filter(Boolean) },
-    { title: 'Prototype objective', kind: 'text', items: p.objective ? [p.objective] : [] },
-    { title: 'It will help you evaluate', kind: 'list', items: p.evaluate ?? p.goals ?? [] },
-    { title: 'Proposed experience', kind: 'people', items: people.map((r) => ({ name: r.name, text: r.text })) },
-    { title: 'Included functionality', kind: 'parts', items: scope.map((a) => ({ name: a.area, bullets: a.items })) },
+    { title: 'Project overview', kind: 'text', items: (p.overview ?? '').split(/\n\s*\n/).map((t) => t.trim()).filter(Boolean) },
+    { title: 'Prototype objective', kind: 'objective', items: [{ primary: p.objective || 'To be confirmed with you.', secondary: p.evaluate ?? [] }] },
+    { title: 'Prototype scope', kind: 'parts', items: (p.scope ?? []).map((a) => ({ name: a.area, bullets: a.items })) },
     { title: 'Deliverables', kind: 'list', items: [...(p.sampleData ? [p.sampleData] : []), ...SPRINT_TERMS.deliverables] },
-    { title: 'Not included', kind: 'list', items: p.exclusions ?? p.notIncluded ?? [] },
-    { title: 'Assumptions to confirm', kind: 'list', items: p.assumptions ?? [] },
+    { title: 'Scope boundaries', kind: 'list', items: p.exclusions ?? [] },
+    { title: 'Material assumptions', kind: 'list', items: p.assumptions ?? [] },
     {
       title: 'Investment and delivery',
       kind: 'terms',
       items: [
         { name: 'Price', text: p.price ? usd(p.price) : 'To be confirmed' },
         { name: 'Payment', text: SPRINT_TERMS.payment },
-        { name: 'Delivery', text: p.delivery || SPRINT_TERMS.delivery },
+        { name: 'Delivery', text: p.delivery || 'To be confirmed once the scope is final' },
         { name: 'Changes', text: SPRINT_TERMS.changes },
       ],
     },
-    { title: 'Approval', kind: 'text', items: SPRINT_TERMS.approval },
+    { title: 'Approval', kind: 'text', items: approvalText(p) },
   ];
   return sections.filter((sec) => sec.items.length);
 }
 
-/** What still stands between the draft and sending it for approval. */
-export function sowBlockers(p: PrototypePlan): string[] {
+/** What has to be settled before the statement of work can be marked ready for approval. */
+export function readyBlockers(p: PrototypePlan): string[] {
   const out: string[] = [];
-  if (!p.price) out.push('Set the price.');
   if (!p.objective) out.push('There is no objective yet. Ask the client what decision the prototype should help them make, then revise.');
+  if (!p.price) out.push('Set the price.');
+  if (!p.delivery) out.push('Set the delivery.');
   return out;
+}
+
+/** Claude's effort estimate in hours: the work, and with contingency. */
+export function estimateHours(e: PlanEstimate) {
+  const minutes = e.breakdown.reduce((t, r) => t + (Number(r.minutes) || 0), 0);
+  const quarter = (m: number) => Math.round((m / 60) * 4) / 4;
+  return { work: quarter(minutes), withContingency: quarter(minutes * (1 + (Number(e.contingencyPercent) || 0) / 100)) };
 }
 
 export interface BuildBrief {
@@ -252,14 +279,15 @@ export function buildToMarkdown(b: BuildBrief, i: Pick<Inquiry, 'name' | 'compan
 export function planToText(p: PrototypePlan, client?: string): string {
   const out: string[] = [`STATEMENT OF WORK: ${p.title ?? 'Your prototype'}`];
   if (client) out.push(`Client: ${client}`);
-  out.push('Engagement: Prototype Sprint');
-  for (const sec of sowSections(p)) {
-    out.push('', sec.title.toUpperCase());
+  out.push('Engagement: Prototype Sprint', `Status: ${SOW_STATE_LABEL[sowState(p)]}`);
+  sowSections(p).forEach((sec, n) => {
+    out.push('', `${String(n + 1).padStart(2, '0')}. ${sec.title.toUpperCase()}`);
     if (sec.kind === 'text') out.push(sec.items.join('\n\n'));
-    else if (sec.kind === 'people' || sec.kind === 'terms') out.push(...sec.items.map((r) => `- ${r.name}: ${r.text}`));
-    else if (sec.kind === 'parts') sec.items.forEach((a, n) => out.push(...(n ? [''] : []), a.name, ...a.bullets.map((b) => `- ${b}`)));
+    else if (sec.kind === 'objective') for (const o of sec.items) out.push(o.primary, ...(o.secondary.length ? ['', 'It will also help you evaluate:', ...o.secondary.map((t) => `- ${t}`)] : []));
+    else if (sec.kind === 'terms') out.push(...sec.items.map((r) => `- ${r.name}: ${r.text}`));
+    else if (sec.kind === 'parts') sec.items.forEach((a, k) => out.push(...(k ? [''] : []), a.name, ...a.bullets.map((b) => `- ${b}`)));
     else out.push(...sec.items.map((t) => `- ${t}`));
-  }
+  });
   return out.join('\n').trim();
 }
 

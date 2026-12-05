@@ -659,7 +659,7 @@ function Overview({
       key: 'plan',
       icon: 'spark',
       tone: 'bg-emerald-400/15 text-emerald-200',
-      title: 'Statement of work ready: review it and send it for approval',
+      title: 'Statement of work drafted: review it and send it to the client',
       detail: plan.title,
       action: btn('Review', () => onTab('plan'), true),
     });

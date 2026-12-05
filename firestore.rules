@@ -27,13 +27,20 @@ service cloud.firestore {
         && request.resource.data.get('displayName', '').size() <= 80;
     }
 
-    // The price (whole US dollars) and delivery wording on a statement of work: only before it is approved.
+    // The statement of work moves draft -> ready for approval -> approved.
+    // Price (whole US dollars) and delivery change only on a draft; it is marked
+    // ready only with both set; and only a ready one can be marked approved.
     function validPlanTerms(before, after) {
-      let terms = after.diff(before).affectedKeys().hasAny(['price', 'delivery']);
-      return !terms || (
-        before.get('approvedAt', null) == null
-        && (after.get('price', null) == null || (after.price is int && after.price > 0 && after.price <= 1000000))
-        && (after.get('delivery', null) == null || (after.delivery is string && after.delivery.size() <= 200)));
+      let changed = after.diff(before).affectedKeys();
+      let draft = before.get('readyAt', null) == null && before.get('approvedAt', null) == null;
+      return (!changed.hasAny(['price', 'delivery']) || (draft
+          && (after.get('price', null) == null || (after.price is int && after.price > 0 && after.price <= 1000000))
+          && (after.get('delivery', null) == null || (after.delivery is string && after.delivery.size() <= 200))))
+        && (!changed.hasAny(['readyAt']) || after.get('readyAt', null) == null || (after.readyAt == request.time
+          && after.get('price', null) != null && after.get('delivery', null) != null))
+        && (!changed.hasAny(['approvedAt']) || after.get('approvedAt', null) == null || (after.approvedAt == request.time
+          && after.get('readyAt', null) != null))
+        && (after.get('approvedAt', null) == null || after.get('readyAt', null) != null);
     }
 
     match /inquiries/{id} {
@@ -53,11 +60,17 @@ service cloud.firestore {
         && request.resource.data.get('followUpNote', '').size() <= 500
         // Admins tick off and answer the discovery questions; Claude's draft is written by the server.
         && (!('discovery' in request.resource.data) || request.resource.data.discovery is map)
-        // Claude drafts the plan on the server; admins mark it sent or approved,
-        // and set the price and delivery while it is not yet approved.
+        // Claude drafts the plan on the server; admins set the price and delivery,
+        // and mark it sent, ready for approval or approved.
         && (!('plan' in request.resource.data) || (request.resource.data.plan is map
-          && request.resource.data.plan.diff(resource.data.get('plan', {})).affectedKeys().hasOnly(['sentAt', 'approvedAt', 'price', 'delivery'])
+          && request.resource.data.plan.diff(resource.data.get('plan', {})).affectedKeys().hasOnly(['sentAt', 'readyAt', 'approvedAt', 'price', 'delivery'])
           && validPlanTerms(resource.data.get('plan', {}), request.resource.data.plan)));
+
+      // Each approved statement of work, kept as it was approved (written by the server).
+      match /versions/{version} {
+        allow read: if isAdmin();
+        allow write: if false;
+      }
 
       match /activity/{entry} {
         allow read: if isAdmin();

@@ -53,7 +53,7 @@ const SYSTEM = `You are the Project Planner at Praxis RPT, a rapid prototyping c
 ${BUSINESS_CONTEXT}
 
 The statement of work is the commitment; the build plan is how to deliver exactly that. A good brief:
-- Delivers every item of the signed-off statement of work's included functionality, and adds no functionality it does not commit to. Every screen and requirement traces back to an item there; anything else goes in "do not build".
+- Delivers every item of the signed-off statement of work's included functionality, and adds no functionality it does not commit to. Every screen and requirement traces back to an item there; anything else goes in "do not build". Its suggestions are not approved scope: never build them. Its decisions are the engineer's defaults: follow them.
 - Supplies the detail the statement of work leaves out: screens, fields, statuses, navigation and the sample data, taken from the client's answers, the discovery and the statement of work's team notes. Where nothing settles a detail, choose the simplest option and say so.
 - Uses the simplest stack that does the job, such as a single web app with in-browser data and no backend, unless the prototype needs more. If the engineer names a stack, use it.
 - Makes the seed data the demo script: fictional but realistic, in the client's own names and terms, arranged so every demo step works in a click or two, with a way to reset it.
@@ -80,7 +80,8 @@ function emulatorBuild(): Build {
 }
 
 // Every scope field, current and from earlier drafts, but not the price or bookkeeping.
-const PLAN_FIELDS = ['title', 'overview', 'objective', 'evaluate', 'experience', 'scope', 'sampleData', 'exclusions', 'assumptions', 'sizing', 'openQuestions', 'teamNotes',
+const PLAN_FIELDS = ['title', 'overview', 'objective', 'evaluate', 'scope', 'sampleData', 'exclusions', 'assumptions', 'estimate', 'openQuestions', 'decisions', 'suggestions', 'teamNotes',
+  'experience', 'sizing',
   'goals', 'roles', 'journey', 'areas', 'lookAndFeel', 'notIncluded'];
 
 /** The user turn: discovery so far, the signed-off statement of work, the current build plan when revising, and the engineer's instructions. */
@@ -146,7 +147,9 @@ export const buildWhenApproved = onDocumentUpdated({ document: 'inquiries/{id}',
   const before = event.data?.before.data();
   const after = event.data?.after.data();
   if (!after?.plan?.approvedAt || before?.plan?.approvedAt) return;
-  await activity(event.params.id, { type: 'discovery', text: `Statement of work signed off: ${after.plan.title ?? 'prototype'}`, by: 'Claude' });
+  // Keep the statement of work exactly as approved, so later changes can't quietly rewrite it.
+  await inquiries().doc(event.params.id).collection('versions').add({ ...after.plan, savedAt: FieldValue.serverTimestamp() });
+  await activity(event.params.id, { type: 'discovery', text: `Statement of work approved: ${after.plan.title ?? 'prototype'}${after.plan.price ? ` at $${after.plan.price}` : ''}`, by: 'Claude' });
   if (after.build?.status === 'drafting') return;
   await generateBuild(event.params.id, 'Claude');
 });
