@@ -140,34 +140,18 @@ test('the questions button leads, booking becomes the secondary link', () => {
   assert.ok(html.indexOf('Answer the questions') < html.indexOf('Book a call') && html.indexOf('Book a call') < html.indexOf('>M<'));
 });
 
-test('the plan sees discovery, the current plan and the engineer\'s instructions', async () => {
-  const { describePlan } = await import('./plan.js');
-  const text = describePlan(
-    { name: 'Kat', message: 'A booking tool' },
+test('the build plan sees the idea, every answer, discovery\'s read and the engineer\'s instructions', async () => {
+  const { describeBuild } = await import('./build.js');
+  const text = describeBuild(
+    { name: 'Kat', message: 'A booking tool for three clinics' },
     { summary: 'Three clinics, one calendar', assumptions: ['Desktop first'], scope: ['Keep reminders simulated'], questions: [
       { id: 'a', topic: '', question: 'Who books?', why: '', timing: 'before', answered: true, answer: 'Front desk' },
     ] },
     ['Team note: owners decide'],
-    { title: 'Clinic calendar', summary: 'x' },
-    'Make it phone-first',
-  );
-  for (const bit of ['Three clinics, one calendar', '- Desktop first', '- Keep reminders simulated', 'Answer: Front desk', 'Team note: owners decide', '"title": "Clinic calendar"', 'Make it phone-first', 'Revise the plan.'])
-    assert.ok(text.includes(bit), bit);
-  assert.match(describePlan({ message: 'x' }, undefined, []), /Draft the plan\.$/);
-});
-
-test('the build brief sees the approved plan (not its bookkeeping) and the engineer\'s instructions', async () => {
-  const { describeBuild } = await import('./build.js');
-  const text = describeBuild(
-    { name: 'Kat', message: 'A booking tool' },
-    { questions: [] },
-    { title: 'Clinic calendar', included: ['Shared calendar'], status: 'ready', sentAt: 'x', approvedAt: 'y' },
-    [],
-    undefined,
+    { title: 'Clinic calendar', overview: 'x' },
     'Use React and Vite',
   );
-  assert.ok(text.includes('"title": "Clinic calendar"'));
-  assert.ok(text.includes('Use React and Vite'));
-  assert.ok(!text.includes('approvedAt') && !text.includes('"status"'));
-  assert.match(text, /Write the build instructions\.$/);
+  for (const bit of ['A booking tool for three clinics', 'Answer: Front desk', 'Three clinics, one calendar', '- Desktop first', '- Keep reminders simulated', 'Team note: owners decide', '"title": "Clinic calendar"', 'Use React and Vite', 'Revise the build plan.'])
+    assert.ok(text.includes(bit), bit);
+  assert.match(describeBuild({ message: 'x' }, undefined, []), /Write the build plan\.$/);
 });

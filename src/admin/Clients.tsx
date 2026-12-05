@@ -4,7 +4,7 @@ import { collection, deleteDoc, doc, onSnapshot, orderBy, query, serverTimestamp
 import { firebase } from '../lib/firebase';
 import Discovery from './Discovery';
 import ComposerPanel, { splitButtons } from './Composer';
-import Plan from './Plan';
+import Build from './Build';
 import { BookingCard, DeleteInquiry, DeletePerson, FollowUp, NoteBox, Pill, sourceRows, type EmailPreset } from './parts';
 import {
   agoDate,
@@ -426,7 +426,7 @@ function ClientPage({
 
         {tab === 'discovery' && <Discovery key={current.id} inquiry={current} by={by} onEmail={(withPreset) => startEmail(withPreset)} />}
 
-        {tab === 'plan' && <Plan key={current.id} inquiry={current} onEmail={(withPreset) => startEmail(withPreset)} onTab={setTab} />}
+        {tab === 'plan' && <Build key={current.id} inquiry={current} onTab={setTab} />}
 
         {tab === 'history' && (
           <div className="grid gap-6">
@@ -444,9 +444,6 @@ function ClientPage({
         preset={preset}
         composeKey={composeKey}
         onSent={() => {
-          // Sending the plan marks it as sent.
-          if (preset?.kind === 'plan')
-            updateDoc(doc(firebase().db, 'inquiries', current.id), { 'plan.sentAt': serverTimestamp(), updatedAt: serverTimestamp() }).catch(() => undefined);
           setComposerOpen(false);
           setPreset(null);
           setComposeKey((k) => k + 1);
@@ -651,29 +648,19 @@ function Overview({
       action: btn('Review', () => onTab('discovery')),
     });
   if (d?.status === 'drafting') todo.push({ key: 'dd', icon: 'spark', tone: 'bg-emerald-400/15 text-emerald-200', title: 'Claude is analyzing the request' });
-  const plan = i.plan;
-  if (!closed && plan?.status === 'drafting')
-    todo.push({ key: 'plan', icon: 'spark', tone: 'bg-emerald-400/15 text-emerald-200', title: 'Claude is drafting the prototype plan' });
-  else if (!closed && plan?.status === 'ready' && plan.title && !plan.sentAt && !plan.approvedAt)
-    todo.push({
-      key: 'plan',
-      icon: 'spark',
-      tone: 'bg-emerald-400/15 text-emerald-200',
-      title: 'Prototype plan ready: review it and send it',
-      detail: plan.title,
-      action: btn('Review', () => onTab('plan'), true),
-    });
-  else if (!closed && plan?.approvedAt && i.build?.status === 'drafting')
-    todo.push({ key: 'build', icon: 'spark', tone: 'bg-emerald-400/15 text-emerald-200', title: 'Claude is writing the build instructions' });
-  else if (!closed && plan?.approvedAt && i.build?.status === 'ready' && i.build.overview)
+  const build = i.build;
+  if (!closed && build?.status === 'drafting')
+    todo.push({ key: 'build', icon: 'spark', tone: 'bg-emerald-400/15 text-emerald-200', title: 'Claude is writing the build plan' });
+  else if (!closed && build?.status === 'ready' && build.overview)
     todo.push({
       key: 'build',
       icon: 'spark',
       tone: 'bg-emerald-400/15 text-emerald-200',
-      title: `Plan approved: build instructions ready (about ${buildHours(i.build)} hours)`,
+      title: `Build plan ready (about ${buildHours(build)} hours)`,
+      detail: build.title,
       action: btn('Open', () => onTab('plan')),
     });
-  else if (!closed && !plan && d?.status === 'ready' && d.readiness?.status === 'ready')
+  else if (!closed && !build && d?.status === 'ready' && d.readiness?.status === 'ready')
     todo.push({
       key: 'scope',
       icon: 'spark',
