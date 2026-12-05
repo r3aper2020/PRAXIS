@@ -80,7 +80,8 @@ function emulatorBuild(): Build {
 }
 
 // Every scope field, current and from earlier drafts, but not the price or bookkeeping.
-const PLAN_FIELDS = ['title', 'overview', 'objective', 'evaluate', 'scope', 'sampleData', 'exclusions', 'assumptions', 'estimate', 'openQuestions', 'decisions', 'suggestions', 'teamNotes',
+// Proposed changes are left out: they are not approved scope.
+const PLAN_FIELDS = ['title', 'overview', 'objective', 'evaluate', 'scope', 'sampleData', 'extraDeliverables', 'exclusions', 'assumptions', 'estimate', 'openQuestions', 'decisions', 'suggestions', 'teamNotes',
   'experience', 'sizing',
   'goals', 'roles', 'journey', 'areas', 'lookAndFeel', 'notIncluded'];
 

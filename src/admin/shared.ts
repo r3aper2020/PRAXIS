@@ -114,9 +114,12 @@ export interface PrototypePlan {
   title?: string;
   overview?: string;
   objective?: string;
+  /** Whether the client stated the objective, Claude proposed it, or there is none yet. */
+  objectiveStatus?: 'confirmed' | 'proposed' | 'missing';
   evaluate?: string[];
   scope?: { area: string; items: string[] }[];
   sampleData?: string;
+  extraDeliverables?: { name: string; description: string }[];
   exclusions?: string[];
   assumptions?: string[];
   // Set by the engineer, never by Claude.
@@ -129,6 +132,8 @@ export interface PrototypePlan {
   openQuestions?: string[];
   decisions?: string[];
   suggestions?: string[];
+  /** Scope changes Claude recommends but did not make, for the engineer to accept or reject. */
+  proposedChanges?: { change: string; reason: string }[];
   teamNotes?: string[];
   model?: string;
   generatedAt?: Timestamp | null;
@@ -151,15 +156,27 @@ export const SOW_STATE_LABEL: Record<SowState, string> = { draft: 'Draft for rev
 const SITE = String(import.meta.env.SITE ?? 'https://praxis-rpt.com').replace(/\/+$/, '');
 
 /**
- * The commercial terms of every Prototype Sprint, worded from the site's terms
- * (src/pages/terms.astro). Kept here, not written by Claude, so they are always accurate.
+ * The standard content of every Prototype Sprint statement of work, worded from the
+ * site's terms (src/pages/terms.astro). The application adds it, not Claude, so it is
+ * the same for every client. Change it only when the terms change.
  */
 export const SPRINT_TERMS = {
-  deliverables: [
-    'An interactive prototype you can click through, at a private link for 30 days',
-    'A guided walkthrough of the prototype with our engineer',
-    'One round of changes within the approved scope',
-    'The prototype and its source code, which are yours once paid in full',
+  deliverables: (sampleData?: string) => [
+    { name: 'Interactive software prototype', text: 'A working prototype of the agreed scope that you can click through.' },
+    { name: 'Realistic demonstration data', text: sampleData || 'Realistic sample data representative of your business.' },
+    { name: 'Hosted prototype access', text: 'A private link to the prototype for 30 days.' },
+    { name: 'Guided walkthrough', text: 'A review of the prototype with a Praxis engineer.' },
+    { name: 'One revision cycle', text: 'One round of changes within the approved scope.' },
+    { name: 'Source-code ownership', text: 'The prototype and its source code are assigned to you upon full payment, under our terms of service.' },
+  ],
+  boundariesIntro:
+    'This engagement is intended to demonstrate and evaluate the proposed concept. It does not include production-ready software or the following:',
+  boundaries: [
+    'Use of your real business records',
+    'Production authentication, user account management and production-grade access controls',
+    'Production hosting, infrastructure, monitoring and backups',
+    'Live email, text message or other notifications (any included are shown as previews)',
+    'Connections to live third-party systems, and real payments',
   ],
   /** Only for a project the engineer confirms qualifies as a standard Sprint. */
   standardDelivery: 'Within 3 to 5 business days of approval and payment',
@@ -172,7 +189,8 @@ export const usd = (n: number) => `$${n.toLocaleString('en-US')}`;
 
 /** One section of the statement of work as the client reads it. */
 export type SowSection =
-  | { title: string; kind: 'list' | 'text'; items: string[] }
+  | { title: string; kind: 'text'; items: string[] }
+  | { title: string; kind: 'list'; intro?: string; items: string[] }
   | { title: string; kind: 'objective'; items: { primary: string; secondary: string[] }[] }
   | { title: string; kind: 'terms'; items: { name: string; text: string }[] }
   | { title: string; kind: 'parts'; items: { name: string; bullets: string[] }[] };
@@ -187,14 +205,24 @@ function approvalText(p: PrototypePlan): string[] {
   return ["This is a draft for your review. Please review the proposed scope and let us know what you would like to change. We'll then send the final version for your approval."];
 }
 
-/** The statement of work as the client reads it, in its eight standard sections: one source for the page and the email. */
+/**
+ * The statement of work as the client reads it, in its eight standard sections: one source
+ * for the page and the email. Claude's project-specific content is assembled with the
+ * standard terms, the engineer's price and delivery, and the document's state.
+ */
 export function sowSections(p: PrototypePlan): SowSection[] {
+  // One style for the standard and project-specific boundaries: short phrases, no full stops.
+  const exclusions = [...SPRINT_TERMS.boundaries, ...(p.exclusions ?? []).map((t) => t.trim().replace(/\.$/, ''))];
   const sections: SowSection[] = [
     { title: 'Project overview', kind: 'text', items: (p.overview ?? '').split(/\n\s*\n/).map((t) => t.trim()).filter(Boolean) },
-    { title: 'Prototype objective', kind: 'objective', items: [{ primary: p.objective || 'To be confirmed with you.', secondary: p.evaluate ?? [] }] },
+    { title: 'Prototype objective', kind: 'objective', items: [{ primary: p.objective || 'To be agreed with you during review.', secondary: p.evaluate ?? [] }] },
     { title: 'Prototype scope', kind: 'parts', items: (p.scope ?? []).map((a) => ({ name: a.area, bullets: a.items })) },
-    { title: 'Deliverables', kind: 'list', items: [...(p.sampleData ? [p.sampleData] : []), ...SPRINT_TERMS.deliverables] },
-    { title: 'Scope boundaries', kind: 'list', items: p.exclusions ?? [] },
+    {
+      title: 'Deliverables',
+      kind: 'terms',
+      items: [...SPRINT_TERMS.deliverables(p.sampleData), ...(p.extraDeliverables ?? []).map((d) => ({ name: d.name, text: d.description }))],
+    },
+    { title: 'Scope boundaries', kind: 'list', intro: SPRINT_TERMS.boundariesIntro, items: exclusions },
     { title: 'Material assumptions', kind: 'list', items: p.assumptions ?? [] },
     {
       title: 'Investment and delivery',
@@ -210,6 +238,9 @@ export function sowSections(p: PrototypePlan): SowSection[] {
   ];
   return sections.filter((sec) => sec.items.length);
 }
+
+/** "01 — Project overview". */
+export const sowHeading = (n: number, title: string) => `${String(n + 1).padStart(2, '0')} — ${title}`;
 
 /** What has to be settled before the statement of work can be marked ready for approval. */
 export function readyBlockers(p: PrototypePlan): string[] {
@@ -277,16 +308,16 @@ export function buildToMarkdown(b: BuildBrief, i: Pick<Inquiry, 'name' | 'compan
 
 /** The statement of work as plain text (internal notes left out), for an email or the clipboard. */
 export function planToText(p: PrototypePlan, client?: string): string {
-  const out: string[] = [`STATEMENT OF WORK: ${p.title ?? 'Your prototype'}`];
+  const out: string[] = ['PRAXIS RPT · STATEMENT OF WORK', p.title ?? 'Your prototype', ''];
   if (client) out.push(`Client: ${client}`);
   out.push('Engagement: Prototype Sprint', `Status: ${SOW_STATE_LABEL[sowState(p)]}`);
   sowSections(p).forEach((sec, n) => {
-    out.push('', `${String(n + 1).padStart(2, '0')}. ${sec.title.toUpperCase()}`);
+    out.push('', sowHeading(n, sec.title).toUpperCase(), '');
     if (sec.kind === 'text') out.push(sec.items.join('\n\n'));
     else if (sec.kind === 'objective') for (const o of sec.items) out.push(o.primary, ...(o.secondary.length ? ['', 'It will also help you evaluate:', ...o.secondary.map((t) => `- ${t}`)] : []));
     else if (sec.kind === 'terms') out.push(...sec.items.map((r) => `- ${r.name}: ${r.text}`));
     else if (sec.kind === 'parts') sec.items.forEach((a, k) => out.push(...(k ? [''] : []), a.name, ...a.bullets.map((b) => `- ${b}`)));
-    else out.push(...sec.items.map((t) => `- ${t}`));
+    else out.push(...(sec.intro ? [sec.intro, ''] : []), ...sec.items.map((t) => `- ${t}`));
   });
   return out.join('\n').trim();
 }
