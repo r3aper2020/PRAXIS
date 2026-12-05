@@ -41,10 +41,9 @@ service cloud.firestore {
         && (!changed.hasAny(['approvedAt']) || after.get('approvedAt', null) == null || (after.approvedAt == request.time
           && after.get('readyAt', null) != null))
         && (after.get('approvedAt', null) == null || after.get('readyAt', null) != null)
-        // On a draft, admins confirm Claude's proposed objective and dismiss proposed scope changes.
-        && (!changed.hasAny(['objectiveStatus']) || (draft && after.objectiveStatus == 'confirmed'))
-        && (!changed.hasAny(['proposedChanges']) || (draft && after.proposedChanges is list
-          && after.proposedChanges.size() < before.get('proposedChanges', []).size()));
+        // On a draft, admins confirm Claude's proposed objective. The scope itself changes only
+        // on the server, through the applyScopeChanges function.
+        && (!changed.hasAny(['objectiveStatus']) || (draft && after.objectiveStatus == 'confirmed'));
     }
 
     match /inquiries/{id} {
@@ -67,7 +66,7 @@ service cloud.firestore {
         // Claude drafts the plan on the server; admins set the price and delivery,
         // and mark it sent, ready for approval or approved.
         && (!('plan' in request.resource.data) || (request.resource.data.plan is map
-          && request.resource.data.plan.diff(resource.data.get('plan', {})).affectedKeys().hasOnly(['sentAt', 'readyAt', 'approvedAt', 'price', 'delivery', 'objectiveStatus', 'proposedChanges'])
+          && request.resource.data.plan.diff(resource.data.get('plan', {})).affectedKeys().hasOnly(['sentAt', 'readyAt', 'approvedAt', 'price', 'delivery', 'objectiveStatus'])
           && validPlanTerms(resource.data.get('plan', {}), request.resource.data.plan)));
 
       // Each approved statement of work, kept as it was approved (written by the server).

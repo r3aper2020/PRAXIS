@@ -5,6 +5,7 @@ import { firebase } from '../lib/firebase';
 import Build from './Build';
 import type { EmailPreset } from './parts';
 import {
+  changeLabel,
   dayLabel,
   errorMessage,
   estimateHours,
@@ -19,12 +20,15 @@ import {
   SPRINT_TERMS,
   usd,
   type Inquiry,
+  type ScopeChange,
   type SowSection,
 } from './shared';
 
 /**
- * The Plan tab: the statement of work Claude drafts from discovery
- * (functions/src/plan.ts). The engineer reviews it, revises it with Claude,
+ * The Plan tab: the project scope and its statement of work
+ * (functions/src/plan.ts). Claude drafts the scope once. After that it changes
+ * only when the engineer accepts a change Claude proposed, and the document is
+ * rendered from the scope by plain code (sowSections), never rewritten. The engineer reviews it, revises it with Claude,
  * sets the price and delivery, and sends it to the client through the email
  * panel, where the text can still be edited. It moves from draft (sent for
  * review) to ready for approval to approved. The deliverables and terms come
@@ -81,6 +85,9 @@ function ClientPlan({ inquiry: i, onEmail, onTab, onApproved }: Props & { onAppr
   const [price, setPrice] = useState(p?.price ? String(p.price) : '');
   const [delivery, setDelivery] = useState(p?.delivery ?? '');
   const [termsSaved, setTermsSaved] = useState(false);
+  const [proposing, setProposing] = useState(false);
+  const [deciding, setDeciding] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const saveTerms = async () => {
     setProblem(null);
@@ -114,17 +121,49 @@ function ClientPlan({ inquiry: i, onEmail, onTab, onApproved }: Props & { onAppr
     }
   };
 
-  const draft = async (withGuidance = '', fresh = false) => {
+  /** Drafts the first scope, or (fresh) starts over from discovery, replacing the current one. */
+  const draft = async (fresh = false) => {
     setBusy(true);
     setProblem(null);
     try {
-      await httpsCallable(firebase().functions, 'draftPlan', { timeout: 300_000 })({ inquiryId: i.id, guidance: withGuidance, fresh });
+      await httpsCallable(firebase().functions, 'draftPlan', { timeout: 300_000 })({ inquiryId: i.id, fresh });
       setRevising(false);
       setGuidance('');
     } catch (e) {
       setProblem(errorMessage(e, 'The statement of work failed. Please try again.'));
     } finally {
       setBusy(false);
+    }
+  };
+
+  /** Asks Claude to propose changes to the scope. Nothing changes until one is accepted. */
+  const propose = async () => {
+    setProposing(true);
+    setProblem(null);
+    setNotice(null);
+    try {
+      const res = await httpsCallable<unknown, { changes: number }>(firebase().functions, 'reviseScope', { timeout: 300_000 })({ inquiryId: i.id, guidance });
+      setRevising(false);
+      setGuidance('');
+      if (!res.data.changes) setNotice('Claude checked the scope and found nothing to change.');
+    } catch (e) {
+      setProblem(errorMessage(e, 'Claude could not review the scope. Please try again.'));
+    } finally {
+      setProposing(false);
+    }
+  };
+
+  /** Accepts or dismisses proposed changes. Accepted ones are applied by the server, exactly as written. */
+  const decide = async (ids: string[], accept: boolean) => {
+    setDeciding(true);
+    setProblem(null);
+    setNotice(null);
+    try {
+      await httpsCallable(firebase().functions, 'applyScopeChanges')({ inquiryId: i.id, ids, accept });
+    } catch (e) {
+      setProblem(errorMessage(e, 'Could not save. Please try again.'));
+    } finally {
+      setDeciding(false);
     }
   };
 
@@ -222,7 +261,9 @@ function ClientPlan({ inquiry: i, onEmail, onTab, onApproved }: Props & { onAppr
     <div className="grid gap-6">
       <section className="rounded-xl border border-line bg-white/[0.02] p-5" aria-labelledby="plan-h">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <p id="plan-h" className="text-xs font-medium uppercase tracking-wider text-emerald-300/90">Statement of work</p>
+          <p id="plan-h" className="text-xs font-medium uppercase tracking-wider text-emerald-300/90">
+            Statement of work{p.version ? <span className="normal-case tracking-normal text-muted-2"> · Scope version {p.version}</span> : null}
+          </p>
           <span className={`rounded-full px-2.5 py-0.5 text-xs ${state === 'approved' ? 'bg-emerald-400/15 text-emerald-200' : state === 'ready' ? 'bg-sky-400/15 text-sky-200' : 'bg-white/[0.07] text-white/80'}`}>
             {SOW_STATE_LABEL[state]}
           </span>
@@ -239,7 +280,7 @@ function ClientPlan({ inquiry: i, onEmail, onTab, onApproved }: Props & { onAppr
           </button>
           {state === 'draft' && (
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => setRevising((r) => !r)} aria-expanded={revising}>
-              Revise or redraft
+              Change the scope
             </button>
           )}
         </div>
@@ -266,7 +307,7 @@ function ClientPlan({ inquiry: i, onEmail, onTab, onApproved }: Props & { onAppr
               <button type="button" className="underline hover:text-white" onClick={() => setDelivery(SPRINT_TERMS.standardDelivery)}>
                 standard Sprint timing
               </button>{' '}
-              only if you're confident it qualifies. Until both are set, the client sees "To be confirmed".
+              only if you're confident it qualifies. Until both are set, the client sees them as pending.
             </p>
           </div>
         )}
@@ -315,13 +356,13 @@ function ClientPlan({ inquiry: i, onEmail, onTab, onApproved }: Props & { onAppr
         )}
         {stale && state === 'draft' && (
           <p className="mt-3 rounded-lg bg-amber-400/[0.08] px-3 py-2 text-sm text-amber-100/90">
-            Discovery has new answers since this was drafted. Revise to bring it up to date.
+            Discovery has changed since the scope was last checked. Use Change the scope to have Claude propose any updates.
           </p>
         )}
         {revising && state === 'draft' && (
           <div className="mt-4 rounded-lg border border-line p-3">
             <label htmlFor="plan-guidance" className="text-sm text-muted">
-              What should change? Revising keeps the current scope and changes only what you write here (leave it empty to just refresh the wording). Claude lists any other scope changes it recommends for you to accept or reject.
+              What should change? Claude turns this into a list of changes for you to accept or dismiss. Nothing else in the scope is touched. Leave it empty to check the scope against the latest discovery.
             </label>
             <textarea
               id="plan-guidance"
@@ -333,28 +374,37 @@ function ClientPlan({ inquiry: i, onEmail, onTab, onApproved }: Props & { onAppr
               value={guidance}
               onChange={(e) => setGuidance(e.target.value)}
             />
-            <div className="mt-2 flex flex-wrap gap-2">
-              <button type="button" className="btn btn-primary btn-sm" onClick={() => draft(guidance)}>
-                Revise this draft
-              </button>
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm"
-                onClick={() =>
-                  window.confirm('Start over from discovery? Claude writes a new draft without looking at this one, so the scope may change. The price and delivery you set are kept.') &&
-                  draft(guidance, true)
-                }
-              >
-                Start over from discovery
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <button type="button" className="btn btn-primary btn-sm" onClick={propose} disabled={proposing}>
+                {proposing ? 'Claude is working…' : 'Propose changes'}
               </button>
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => setRevising(false)}>
                 Cancel
               </button>
+              <button
+                type="button"
+                className="ml-auto text-xs text-muted hover:text-white"
+                onClick={() =>
+                  window.confirm('Start over from discovery? Claude writes a whole new scope without looking at this one, so what the client is offered may change. The price and delivery you set are kept.') &&
+                  draft(true)
+                }
+              >
+                Start over from discovery…
+              </button>
             </div>
           </div>
         )}
+        {notice && <p className="mt-3 text-sm text-muted">{notice}</p>}
         {problem && <p className="mt-3 text-sm text-red-300" role="alert">{problem}</p>}
       </section>
+
+      <Changes
+        changes={p.proposedChanges ?? []}
+        working={!!p.proposing && !proposing}
+        error={p.proposeError}
+        editable={state === 'draft' && !deciding}
+        onDecide={decide}
+      />
 
       <section aria-labelledby="sow-doc-h">
         <p id="sow-doc-h" className="text-xs font-medium uppercase tracking-wider text-muted-2">What {first} will read</p>
@@ -384,30 +434,85 @@ function ClientPlan({ inquiry: i, onEmail, onTab, onApproved }: Props & { onAppr
         onConfirmObjective={() =>
           updateDoc(doc(firebase().db, 'inquiries', i.id), { 'plan.objectiveStatus': 'confirmed', updatedAt: serverTimestamp() }).catch(() => setProblem('Could not save. Please try again.'))
         }
-        onAccept={(change) => draft(`Apply this proposed scope change, and change nothing else: ${change}`)}
-        onDismiss={(n) =>
-          updateDoc(doc(firebase().db, 'inquiries', i.id), {
-            'plan.proposedChanges': (p.proposedChanges ?? []).filter((_, k) => k !== n),
-            updatedAt: serverTimestamp(),
-          }).catch(() => setProblem('Could not save. Please try again.'))
-        }
       />
     </div>
   );
 }
 
+const CHANGE_TONE = { add: 'bg-emerald-400/15 text-emerald-200', remove: 'bg-red-400/15 text-red-200', modify: 'bg-sky-400/15 text-sky-200' } as const;
+
+/** Scope changes Claude proposes. The scope stays as it is until the engineer accepts one. Never sent to the client. */
+function Changes({ changes, working, error, editable, onDecide }: { changes: ScopeChange[]; working: boolean; error?: string; editable: boolean; onDecide: (ids: string[], accept: boolean) => void }) {
+  if (!changes.length && !working && !error) return null;
+  const minutes = changes.reduce((t, c) => t + (Number(c.minutes) || 0), 0);
+  return (
+    <section className="rounded-xl border border-sky-300/25 bg-sky-400/[0.03] p-5" aria-labelledby="changes-h">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h3 id="changes-h" className="text-sm text-white">
+          Proposed scope changes{changes.length ? ` · ${changes.length}` : ''}
+        </h3>
+        {changes.length > 1 && editable && (
+          <span className="flex gap-3 text-xs">
+            <button type="button" className="text-muted underline hover:text-white" onClick={() => onDecide(changes.map((c) => c.id), true)}>
+              Accept all
+            </button>
+            <button type="button" className="text-muted underline hover:text-white" onClick={() => onDecide(changes.map((c) => c.id), false)}>
+              Dismiss all
+            </button>
+          </span>
+        )}
+      </div>
+      <p className="mt-1 text-xs text-muted-2">
+        {working
+          ? 'Claude is checking the scope against the latest discovery…'
+          : 'From Claude, for you to decide. The scope and the statement of work stay exactly as they are until you accept a change.'}
+        {minutes !== 0 && !working ? ` Together: about ${minutes > 0 ? '+' : ''}${minutes} minutes of work.` : ''}
+      </p>
+      {error && <p className="mt-2 text-sm text-red-300">{error}</p>}
+      <ul className="mt-3 grid gap-3">
+        {changes.map((c) => {
+          const { verb, where } = changeLabel(c);
+          return (
+            <li key={c.id} className="rounded-lg border border-line p-3">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0 flex-1 text-sm">
+                  <p className="flex flex-wrap items-center gap-2 text-xs text-muted-2">
+                    <span className={`rounded-full px-2 py-0.5 ${CHANGE_TONE[c.kind]}`}>{verb}</span>
+                    {where}
+                    {c.target ? ` · ${c.target}` : ''}
+                  </p>
+                  {c.was && <p className="mt-1.5 text-white/55 line-through decoration-white/30">{c.was}</p>}
+                  {c.text && <p className="mt-1 text-white/90">{c.text}</p>}
+                  <p className="mt-1.5 text-xs text-muted-2">
+                    {c.reason}
+                    {c.impact ? ` · ${c.impact}` : ''}
+                  </p>
+                </div>
+                {editable && (
+                  <span className="flex flex-none items-center gap-3">
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => onDecide([c.id], true)}>
+                      Accept
+                    </button>
+                    <button type="button" className="text-xs text-muted hover:text-white" onClick={() => onDecide([c.id], false)}>
+                      Dismiss
+                    </button>
+                  </span>
+                )}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
 const REC_LABEL = { sprint: 'Fits a Sprint', 'sprint-if-simplified': 'Fits a Sprint only if simplified', larger: 'Larger than a Sprint' } as const;
 
-type InternalProps = {
-  plan: NonNullable<Inquiry['plan']>;
-  editable: boolean;
-  onConfirmObjective: () => void;
-  onAccept: (change: string) => void;
-  onDismiss: (n: number) => void;
-};
+type InternalProps = { plan: NonNullable<Inquiry['plan']>; editable: boolean; onConfirmObjective: () => void };
 
-/** Everything only the team sees: the objective's status, proposed scope changes, Claude's effort estimate, open questions, defaults, suggestions and notes. */
-function Internal({ plan: p, editable, onConfirmObjective, onAccept, onDismiss }: InternalProps) {
+/** Everything only the team sees: the objective's status, Claude's effort estimate, open questions, defaults, suggestions and notes. */
+function Internal({ plan: p, editable, onConfirmObjective }: InternalProps) {
   const e = p.estimate;
   const hours = e ? estimateHours(e) : null;
   const lists: [string, string[] | undefined, string][] = [
@@ -437,32 +542,6 @@ function Internal({ plan: p, editable, onConfirmObjective, onAccept, onDismiss }
           <span className="text-amber-100/90">Missing. Ask the client what decision the prototype should help them make.</span>
         )}
       </div>
-      {!!p.proposedChanges?.length && (
-        <div className="mt-4 rounded-lg border border-sky-300/20 p-3">
-          <p className="text-sm text-white">Proposed scope changes · not applied</p>
-          <p className="mt-0.5 text-xs text-muted-2">Claude recommends these but left the scope as it was. Accepting one revises the draft with only that change.</p>
-          <ul className="mt-2 grid gap-2.5 text-sm">
-            {p.proposedChanges.map((c, n) => (
-              <li key={c.change} className="flex flex-wrap items-start justify-between gap-2">
-                <span className="min-w-0 flex-1">
-                  <span className="text-white/90">{c.change}</span>
-                  <span className="block text-xs text-muted-2">{c.reason}</span>
-                </span>
-                {editable && (
-                  <span className="flex gap-2">
-                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => onAccept(c.change)}>
-                      Accept
-                    </button>
-                    <button type="button" className="text-xs text-muted hover:text-white" onClick={() => onDismiss(n)}>
-                      Dismiss
-                    </button>
-                  </span>
-                )}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
       {e && hours && (
         <div className="mt-3">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -552,6 +631,7 @@ function SowBody({ sec }: { sec: SowSection }) {
         {sec.items.map((o) => (
           <div key={o.primary}>
             <p>{o.primary}</p>
+            {o.note && <p className="mt-2 text-sm italic text-white/60">{o.note}</p>}
             {o.secondary.length > 0 && (
               <>
                 <p className="mt-3 text-white/70">It will also help you evaluate:</p>

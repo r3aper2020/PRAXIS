@@ -140,7 +140,7 @@ test('the questions button leads, booking becomes the secondary link', () => {
   assert.ok(html.indexOf('Answer the questions') < html.indexOf('Book a call') && html.indexOf('Book a call') < html.indexOf('>M<'));
 });
 
-test('the plan sees discovery, the current plan and the engineer\'s instructions', async () => {
+test('the first draft sees discovery and the engineer\'s instructions', async () => {
   const { describePlan } = await import('./plan.js');
   const text = describePlan(
     { name: 'Kat', message: 'A booking tool' },
@@ -148,12 +148,94 @@ test('the plan sees discovery, the current plan and the engineer\'s instructions
       { id: 'a', topic: '', question: 'Who books?', why: '', timing: 'before', answered: true, answer: 'Front desk' },
     ] },
     ['Team note: owners decide'],
-    { title: 'Clinic calendar', overview: 'x' },
     'Make it phone-first',
   );
-  for (const bit of ['Three clinics, one calendar', '- Desktop first', '- Keep reminders simulated', 'Answer: Front desk', 'Team note: owners decide', '"title": "Clinic calendar"', 'Make it phone-first', 'Revise the statement of work.'])
+  for (const bit of ['Three clinics, one calendar', '- Desktop first', '- Keep reminders simulated', 'Answer: Front desk', 'Team note: owners decide', 'Make it phone-first'])
     assert.ok(text.includes(bit), bit);
-  assert.match(describePlan({ message: 'x' }, undefined, []), /Draft the statement of work\.$/);
+  assert.match(text, /Draft the statement of work\.$/);
+});
+
+test('a revision sees the current scope with its ids, but not the price or internal notes', async () => {
+  const { describeRevision } = await import('./plan.js');
+  const text = describeRevision(
+    { name: 'Kat', message: 'A booking tool' },
+    { questions: [] },
+    [],
+    { title: 'Clinic calendar', scope: [{ area: 'Reception', items: [{ id: 'S1', text: 'Book a caller' }] }], price: 1495, teamNotes: ['secret'], estimate: { breakdown: [] } },
+    'Add a day sheet',
+  );
+  assert.ok(text.includes('"id": "S1"') && text.includes('Add a day sheet'));
+  assert.ok(!text.includes('1495') && !text.includes('secret') && !text.includes('breakdown'));
+  assert.match(text, /Propose the changes the instructions call for\.$/);
+  assert.match(describeRevision({ message: 'x' }, undefined, [], { title: 'T' }), /only if the latest information requires them\.$/);
+});
+
+const sampleScope = () => ({
+  title: 'Clinic calendar',
+  overview: 'Three clinics.',
+  objective: 'Evaluate one calendar.',
+  scope: [
+    { area: 'Reception', items: ['Book a caller', 'Move an appointment'] },
+    { area: 'Owners', items: ['Weekly summary'] },
+  ],
+  exclusions: ['Online booking'],
+  assumptions: ['Desktop only'],
+});
+
+test('every scope item gets a stable id, once', async () => {
+  const { withIds } = await import('./scope.js');
+  const first = withIds(sampleScope());
+  assert.deepEqual(first.scope?.flatMap((a) => a.items.map((i) => i.id)), ['S1', 'S2', 'S3']);
+  assert.equal(first.exclusions?.[0].id, 'X4');
+  assert.equal(first.assumptions?.[0].id, 'A5');
+  assert.equal(first.version, 1);
+  // Running it again changes nothing: same ids, same wording, same version.
+  assert.deepEqual(withIds(first as unknown as Record<string, unknown>), first);
+});
+
+test('proposed changes are tidied against the scope and never change it', async () => {
+  const { withIds, normalizeChanges } = await import('./scope.js');
+  const scope = withIds(sampleScope());
+  const before = JSON.stringify(scope);
+  const changes = normalizeChanges(scope, [
+    { kind: 'add', section: 'scope', area: 'Reception', text: 'Print the day sheet', reason: 'Asked for it', minutes: 20 },
+    { kind: 'remove', section: 'scope', target: 'S3', reason: 'Owners dropped' },
+    { kind: 'modify', section: 'scope', target: 'S1', text: 'Book a caller', reason: 'No real change' },
+    { kind: 'remove', section: 'scope', target: 'S99', reason: 'Points at nothing' },
+    { kind: 'modify', section: 'objective', text: 'Decide whether to build it', reason: 'Client said so' },
+    { kind: 'add', section: 'assumption', text: '', reason: 'Empty' },
+  ]);
+  assert.deepEqual(changes.map((c) => `${c.id}:${c.kind}:${c.section}`), ['C1:add:scope', 'C2:remove:scope', 'C3:modify:objective']);
+  assert.equal(changes[1].was, 'Weekly summary');
+  assert.equal(changes[2].was, 'Evaluate one calendar.');
+  assert.equal(JSON.stringify(scope), before);
+  // Nothing undefined: Firestore would refuse to store it.
+  for (const c of changes) assert.ok(Object.values(c).every((v) => v !== undefined), c.id);
+});
+
+test('accepted changes are applied exactly, and nothing else moves', async () => {
+  const { withIds, normalizeChanges, applyChanges } = await import('./scope.js');
+  const scope = withIds(sampleScope());
+  const changes = normalizeChanges(scope, [
+    { kind: 'add', section: 'scope', area: 'reception', text: 'Print the day sheet', reason: 'r' },
+    { kind: 'modify', section: 'scope', target: 'S2', text: 'Move or cancel an appointment', reason: 'r' },
+    { kind: 'remove', section: 'scope', target: 'S3', reason: 'r' },
+    { kind: 'add', section: 'exclusion', text: 'Billing', reason: 'r' },
+    { kind: 'remove', section: 'assumption', target: 'A5', reason: 'r' },
+  ]);
+  const { plan, applied } = applyChanges(scope, changes);
+  assert.equal(applied.length, 5);
+  assert.equal(plan.version, 2);
+  // The untouched item keeps its id and wording; the new one gets a fresh id; the emptied area is gone.
+  assert.deepEqual(plan.scope, [{ area: 'Reception', items: [{ id: 'S1', text: 'Book a caller' }, { id: 'S2', text: 'Move or cancel an appointment' }, { id: 'S6', text: 'Print the day sheet' }] }]);
+  assert.deepEqual(plan.exclusions, [{ id: 'X4', text: 'Online booking' }, { id: 'X7', text: 'Billing' }]);
+  assert.deepEqual(plan.assumptions, []);
+  assert.equal(scope.scope?.length, 2, 'the original is not mutated');
+  // Applying nothing, or a change whose item has gone, changes nothing and keeps the version.
+  const again = applyChanges(plan, [changes[2]]);
+  assert.equal(again.applied.length, 0);
+  assert.equal(again.plan.version, 2);
+  assert.deepEqual(again.plan.scope, plan.scope);
 });
 
 test('the build plan sees the signed-off statement of work (not its bookkeeping) and the engineer\'s instructions', async () => {

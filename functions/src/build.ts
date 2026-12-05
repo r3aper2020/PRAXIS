@@ -32,6 +32,7 @@ const BuildSchema = z.object({
     .array(
       z.object({
         name: z.string(),
+        covers: z.array(z.string()).describe('The ids of the scope items this screen delivers, e.g. ["S3", "S4"]. Empty only for a screen that exists purely to run the demo.'),
         build: z.array(z.string()).describe('What to build on this screen: elements and interactions.'),
         acceptance: z.array(z.string()).describe('Testable checks that this screen is done.'),
       }),
@@ -53,7 +54,7 @@ const SYSTEM = `You are the Project Planner at Praxis RPT, a rapid prototyping c
 ${BUSINESS_CONTEXT}
 
 The statement of work is the commitment; the build plan is how to deliver exactly that. A good brief:
-- Delivers every item of the signed-off statement of work's included functionality, and adds no functionality it does not commit to. Every screen and requirement traces back to an item there; anything else goes in "do not build". Its suggestions are not approved scope: never build them. Its decisions are the engineer's defaults: follow them.
+- Delivers every item of the signed-off statement of work's included functionality, and adds no functionality it does not commit to. Every screen and requirement traces back to a scope item there, by its id, and every scope item is covered by at least one screen; anything else goes in "do not build". Its suggestions are not approved scope: never build them. Its decisions are the engineer's defaults: follow them.
 - Supplies the detail the statement of work leaves out: screens, fields, statuses, navigation and the sample data, taken from the client's answers, the discovery and the statement of work's team notes. Where nothing settles a detail, choose the simplest option and say so.
 - Uses the simplest stack that does the job, such as a single web app with in-browser data and no backend, unless the prototype needs more. If the engineer names a stack, use it.
 - Makes the seed data the demo script: fictional but realistic, in the client's own names and terms, arranged so every demo step works in a click or two, with a way to reset it.
@@ -69,7 +70,7 @@ function emulatorBuild(): Build {
     approach: 'A single-page web app with data in the browser.',
     dataModel: [{ entity: 'Appointment', fields: ['clinic', 'physio', 'start', 'type'], notes: 'No overlaps per physio.' }],
     seedData: ['A week of bookings across three clinics'],
-    screens: [{ name: 'Calendar', build: ['Three clinic columns'], acceptance: ['A clash shows a warning'] }],
+    screens: [{ name: 'Calendar', covers: ['S1', 'S2'], build: ['Three clinic columns'], acceptance: ['A clash shows a warning'] }],
     buildOrder: [{ step: 'Calendar and clash check', hours: 2.5, details: 'The core.' }],
     simulate: ['Reminders as on-screen previews'],
     doNotBuild: ['Logins'],
@@ -81,7 +82,7 @@ function emulatorBuild(): Build {
 
 // Every scope field, current and from earlier drafts, but not the price or bookkeeping.
 // Proposed changes are left out: they are not approved scope.
-const PLAN_FIELDS = ['title', 'overview', 'objective', 'evaluate', 'scope', 'sampleData', 'extraDeliverables', 'exclusions', 'assumptions', 'estimate', 'openQuestions', 'decisions', 'suggestions', 'teamNotes',
+const PLAN_FIELDS = ['title', 'version', 'overview', 'objective', 'evaluate', 'scope', 'sampleData', 'extraDeliverables', 'exclusions', 'assumptions', 'estimate', 'openQuestions', 'decisions', 'suggestions', 'teamNotes',
   'experience', 'sizing',
   'goals', 'roles', 'journey', 'areas', 'lookAndFeel', 'notIncluded'];
 

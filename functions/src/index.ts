@@ -10,7 +10,7 @@ export { sendLeadEmail } from './send.js';
 export { followUpDigest } from './digest.js';
 export { deleteInquiry } from './delete.js';
 export { draftDiscovery, reassessOnAnswers, regenerateDiscovery } from './discovery.js';
-export { draftPlan, planWhenReady } from './plan.js';
+export { applyScopeChanges, draftPlan, planWhenReady, proposeOnNewDiscovery, reviseScope } from './plan.js';
 export { buildWhenApproved, draftBuild } from './build.js';
 export { questionnaire, questionnaireLink } from './questionnaire.js';
 export { extractAnswers } from './extract.js';

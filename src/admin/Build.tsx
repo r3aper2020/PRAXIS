@@ -94,6 +94,11 @@ export default function Build({ inquiry: i }: { inquiry: Inquiry }) {
   /* ---------------------------------------------- Ready */
 
   const stale = !!(i.plan?.generatedAt && b.basedOn && i.plan.generatedAt.toMillis() > b.basedOn.toMillis());
+  // Traceability: every scope item should be delivered by at least one screen.
+  const covered = new Set((b.screens ?? []).flatMap((s) => s.covers ?? []));
+  const uncovered = covered.size
+    ? (i.plan?.scope ?? []).flatMap((a) => a.items).filter((it): it is { id: string; text: string } => typeof it !== 'string' && !covered.has(it.id))
+    : [];
   const hours = buildHours(b);
 
   return (
@@ -123,6 +128,11 @@ export default function Build({ inquiry: i }: { inquiry: Inquiry }) {
         </p>
         {stale && (
           <p className="mt-3 rounded-lg bg-amber-400/[0.08] px-3 py-2 text-sm text-amber-100/90">The statement of work has changed since this was written. Revise to bring it up to date.</p>
+        )}
+        {uncovered.length > 0 && (
+          <p className="mt-3 rounded-lg bg-amber-400/[0.08] px-3 py-2 text-sm text-amber-100/90">
+            Not covered by any screen: {uncovered.map((it) => `${it.id} (${it.text})`).join('; ')}. Revise the build plan so it delivers everything approved.
+          </p>
         )}
         {revising && (
           <div className="mt-4 rounded-lg border border-line p-3">
@@ -171,7 +181,10 @@ export default function Build({ inquiry: i }: { inquiry: Inquiry }) {
         <div className="grid gap-3">
           {(b.screens ?? []).map((s) => (
             <div key={s.name} className="rounded-lg border border-line p-3.5">
-              <p className="text-white">{s.name}</p>
+              <p className="text-white">
+                {s.name}
+                {!!s.covers?.length && <span className="num ml-2 text-xs text-muted-2">Delivers {s.covers.join(', ')}</span>}
+              </p>
               <Dots items={s.build} dot="bg-white/40" />
               {!!s.acceptance.length && (
                 <>

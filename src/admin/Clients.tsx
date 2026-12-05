@@ -652,6 +652,15 @@ function Overview({
     });
   if (d?.status === 'drafting') todo.push({ key: 'dd', icon: 'spark', tone: 'bg-emerald-400/15 text-emerald-200', title: 'Claude is analyzing the request' });
   const plan = i.plan;
+  if (!closed && plan?.status === 'ready' && !plan.approvedAt && plan.proposedChanges?.length)
+    todo.push({
+      key: 'changes',
+      icon: 'spark',
+      tone: 'bg-sky-400/15 text-sky-200',
+      title: `Claude proposed ${plan.proposedChanges.length} scope change${plan.proposedChanges.length === 1 ? '' : 's'}: accept or dismiss`,
+      detail: 'The scope stays as it is until you decide.',
+      action: btn('Review', () => onTab('plan')),
+    });
   if (!closed && plan?.status === 'drafting')
     todo.push({ key: 'plan', icon: 'spark', tone: 'bg-emerald-400/15 text-emerald-200', title: 'Claude is drafting the statement of work' });
   else if (!closed && plan?.status === 'ready' && plan.title && !plan.sentAt && !plan.approvedAt)
