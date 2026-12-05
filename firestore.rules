@@ -27,6 +27,15 @@ service cloud.firestore {
         && request.resource.data.get('displayName', '').size() <= 80;
     }
 
+    // The price (whole US dollars) and delivery wording on a statement of work: only before it is approved.
+    function validPlanTerms(before, after) {
+      let terms = after.diff(before).affectedKeys().hasAny(['price', 'delivery']);
+      return !terms || (
+        before.get('approvedAt', null) == null
+        && (after.get('price', null) == null || (after.price is int && after.price > 0 && after.price <= 1000000))
+        && (after.get('delivery', null) == null || (after.delivery is string && after.delivery.size() <= 200)));
+    }
+
     match /inquiries/{id} {
       // Deleting goes through the deleteInquiry function, which cancels any
       // upcoming Cal.com call first.
@@ -44,9 +53,11 @@ service cloud.firestore {
         && request.resource.data.get('followUpNote', '').size() <= 500
         // Admins tick off and answer the discovery questions; Claude's draft is written by the server.
         && (!('discovery' in request.resource.data) || request.resource.data.discovery is map)
-        // Claude drafts the plan on the server; admins only mark it sent or approved.
+        // Claude drafts the plan on the server; admins mark it sent or approved,
+        // and set the price and delivery while it is not yet approved.
         && (!('plan' in request.resource.data) || (request.resource.data.plan is map
-          && request.resource.data.plan.diff(resource.data.get('plan', {})).affectedKeys().hasOnly(['sentAt', 'approvedAt'])));
+          && request.resource.data.plan.diff(resource.data.get('plan', {})).affectedKeys().hasOnly(['sentAt', 'approvedAt', 'price', 'delivery'])
+          && validPlanTerms(resource.data.get('plan', {}), request.resource.data.plan)));
 
       match /activity/{entry} {
         allow read: if isAdmin();

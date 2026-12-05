@@ -78,8 +78,8 @@ export default function Build({ inquiry: i }: { inquiry: Inquiry }) {
             <p className="text-white/90">No build plan yet</p>
             <p className="mx-auto mt-1 max-w-md text-sm text-muted">
               {approved
-                ? 'The statement of work is signed off. Claude turns it into the build plan for one sprint.'
-                : `Claude writes it once ${first} signs off the statement of work (mark it signed off there). You can also write it now.`}
+                ? 'The statement of work is approved. Claude turns it into the build plan.'
+                : `Claude writes it once ${first} approves the statement of work (mark it approved there). You can also write it now.`}
             </p>
             <button type="button" className={`btn btn-sm mt-4 ${approved ? 'btn-primary' : 'btn-ghost'}`} onClick={() => draft()}>
               Write the build plan
@@ -119,7 +119,7 @@ export default function Build({ inquiry: i }: { inquiry: Inquiry }) {
         </div>
         <p className="mt-3 text-xs text-muted-2">
           Written by Claude{b.generatedAt ? ` · ${fmt(b.generatedAt)}` : ''}
-          {approved ? '' : ` · The statement of work isn't signed off yet`}. Paste it into a coding agent such as Claude Code, or hand it to an engineer.
+          {approved ? '' : ` · The statement of work isn't approved yet`}. Paste it into a coding agent such as Claude Code, or hand it to an engineer.
         </p>
         {stale && (
           <p className="mt-3 rounded-lg bg-amber-400/[0.08] px-3 py-2 text-sm text-amber-100/90">The statement of work has changed since this was written. Revise to bring it up to date.</p>

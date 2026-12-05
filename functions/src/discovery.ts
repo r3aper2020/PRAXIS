@@ -95,7 +95,7 @@ export const newQuestionId = () => `q_${randomBytes(6).toString('hex')}`;
 
 /** How Praxis works, shared by the Discovery Analyst and the Scope Generator (plan.ts). */
 export const BUSINESS_CONTEXT = `Business context:
-- A Prototype Sprint (one-time, from $995) is typically delivered within 3 to 5 business days after the client signs off a statement of work. It includes one round of changes, a demo walkthrough and 30 days of hosting at a shareable link. Monthly partnerships suit organizations with a stream of ideas.
+- A Prototype Sprint (one-time, from $995) is typically delivered within 3 to 5 business days of the client approving a statement of work and paying. It includes one round of changes within the approved scope, a demo walkthrough and 30 days of hosting at a private link. The engineer sets each project's price; you never set or suggest one. Monthly partnerships suit organizations with a stream of ideas.
 - Prototypes are built by a Praxis engineer working with AI coding agents, roughly 4 to 5 hours of engineer time. That is fast: a focused multi-screen app with realistic sample data, several roles and a polished demo fits comfortably. Do not size work as if it were hand-coded. Scope stays focused so the prototype clearly demonstrates the core idea, not because of build effort; flag scope only when the idea is really several products, or depends on something a prototype cannot fake.
 - Prototypes validate ideas, demonstrate workflows, communicate concepts and support business decisions. They are not production-ready applications.
 - Engineers are empowered to make reasonable implementation and design decisions.

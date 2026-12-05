@@ -659,7 +659,7 @@ function Overview({
       key: 'plan',
       icon: 'spark',
       tone: 'bg-emerald-400/15 text-emerald-200',
-      title: 'Statement of work ready: review it and send it for sign-off',
+      title: 'Statement of work ready: review it and send it for approval',
       detail: plan.title,
       action: btn('Review', () => onTab('plan'), true),
     });
@@ -670,7 +670,7 @@ function Overview({
       key: 'build',
       icon: 'spark',
       tone: 'bg-emerald-400/15 text-emerald-200',
-      title: `Signed off: build plan ready (about ${buildHours(i.build)} hours)`,
+      title: `Approved: build plan ready (about ${buildHours(i.build)} hours)`,
       action: btn('Open', () => onTab('plan')),
     });
   else if (!closed && !plan && d?.status === 'ready' && d.readiness?.status === 'ready')
