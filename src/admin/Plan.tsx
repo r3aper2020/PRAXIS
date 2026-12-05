@@ -4,7 +4,7 @@ import { httpsCallable } from 'firebase/functions';
 import { firebase } from '../lib/firebase';
 import Build from './Build';
 import type { EmailPreset } from './parts';
-import { dayLabel, errorMessage, fmt, planToText, READINESS_LABEL, type Inquiry, type PlanFit } from './shared';
+import { dayLabel, errorMessage, fmt, planToText, READINESS_LABEL, sowSections, type Inquiry } from './shared';
 
 /**
  * The Plan tab: the statement of work Claude drafts from discovery
@@ -13,11 +13,6 @@ import { dayLabel, errorMessage, fmt, planToText, READINESS_LABEL, type Inquiry,
  * text can still be edited. Team notes never leave this page.
  */
 
-const FIT: Record<PlanFit, { label: string; tone: string }> = {
-  fits: { label: 'Fits one sprint', tone: 'border-emerald-400/40 bg-emerald-400/10 text-emerald-100' },
-  tight: { label: 'Tight for one sprint', tone: 'border-amber-400/40 bg-amber-400/10 text-amber-100' },
-  'too-big': { label: 'Too big for one sprint', tone: 'border-red-400/40 bg-red-400/10 text-red-100' },
-};
 
 type Props = { inquiry: Inquiry; onEmail: (preset: EmailPreset) => void; onTab: (t: 'discovery') => void };
 
@@ -108,11 +103,9 @@ function ClientPlan({ inquiry: i, onEmail, onTab, onApproved }: Props & { onAppr
       body: [
         `Hi ${first},`,
         '',
-        "Here's the statement of work for your prototype, based on your idea and your answers. Please read it through. If it matches what you have in mind, reply to confirm you're happy to go ahead, and that's your sign-off. If anything should change, just tell me.",
+        "Here's the statement of work for your prototype, based on your idea and your answers. Please have a read through.",
         '',
         planToText(p),
-        '',
-        "Once you've signed off, we'll confirm the details and get started. A prototype is typically ready within 3 to 5 business days and includes one round of changes, a demo walkthrough and 30 days of hosting at a shareable link.",
       ].join('\n'),
     });
   };
@@ -169,15 +162,7 @@ function ClientPlan({ inquiry: i, onEmail, onTab, onApproved }: Props & { onAppr
   return (
     <div className="grid gap-6">
       <section className="rounded-xl border border-line bg-white/[0.02] p-5" aria-labelledby="plan-h">
-        <p className="text-xs font-medium uppercase tracking-wider text-emerald-300/90">Statement of work</p>
-        <h2 id="plan-h" className="mt-2 text-xl text-white">{p.title}</h2>
-        {p.summary && <p className="mt-2 text-[0.95rem] leading-relaxed text-white/85">{p.summary}</p>}
-        {p.fit && (
-          <div className={`mt-4 rounded-lg border px-3.5 py-2.5 ${FIT[p.fit.status].tone}`}>
-            <p className="text-sm font-medium">{FIT[p.fit.status].label}</p>
-            {p.fit.note && <p className="mt-0.5 text-sm opacity-85">{p.fit.note}</p>}
-          </div>
-        )}
+        <p id="plan-h" className="text-xs font-medium uppercase tracking-wider text-emerald-300/90">Statement of work · draft by Claude</p>
         <div className="mt-4 flex flex-wrap items-center gap-2">
           <button type="button" className="btn btn-primary btn-sm" onClick={send}>
             {p.sentAt ? 'Send for sign-off again' : 'Send for sign-off'}
@@ -241,92 +226,64 @@ function ClientPlan({ inquiry: i, onEmail, onTab, onApproved }: Props & { onAppr
         {problem && <p className="mt-3 text-sm text-red-300" role="alert">{problem}</p>}
       </section>
 
-      <div className="grid gap-x-8 gap-y-6 md:grid-cols-2">
-        <Block title="What it will help decide">{p.decision && <p>{p.decision}</p>}</Block>
-        <Block title="Who it's for">
-          {p.audience && <p>{p.audience}</p>}
-          {!!p.users?.length && (
-            <ul className="mt-2 grid gap-1.5">
-              {p.users.map((u) => (
-                <li key={u.role}>
-                  <span className="text-white">{u.role}</span>
-                  <span className="text-white/70">: {u.focus}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Block>
-        <Block title="How it works" wide>
-          {!!p.workflow?.length && (
-            <ol className="grid gap-1.5">
-              {p.workflow.map((step, n) => (
-                <li key={n} className="flex gap-3">
-                  <span className="num mt-px grid h-5 w-5 flex-none place-items-center rounded-full bg-white/[0.07] text-[0.65rem] text-white/70">{n + 1}</span>
-                  {step}
-                </li>
-              ))}
-            </ol>
-          )}
-        </Block>
-        <Block title="Screens" wide>
-          {!!p.screens?.length && (
-            <ul className="grid gap-1.5 sm:grid-cols-2">
-              {p.screens.map((s) => (
-                <li key={s.name} className="rounded-lg border border-line px-3 py-2">
-                  <span className="block text-white">{s.name}</span>
-                  <span className="block text-white/70">{s.purpose}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Block>
-        <List title="Included" items={p.included} dot="bg-emerald-300" />
-        <List title="Simulated" items={p.simulated} dot="bg-sky-300" />
-        <List title="Not included" items={p.notIncluded} dot="bg-white/40" />
-        <List title="Assumptions" items={p.assumptions} dot="bg-sky-300" />
-        <List title="How we'll know it worked" items={p.success} dot="bg-emerald-300" />
-        <List title="Questions still open" items={p.openQuestions} dot="bg-amber-300" titleTone="text-amber-200/90" />
-      </div>
+      <section aria-labelledby="sow-doc-h">
+        <p id="sow-doc-h" className="text-xs font-medium uppercase tracking-wider text-muted-2">What {first} will read</p>
+        <article className="mt-2 rounded-xl border border-line bg-white/[0.03] px-6 py-7 sm:px-9">
+          <p className="text-xs uppercase tracking-wider text-muted-2">Statement of work</p>
+          <h2 className="mt-1.5 text-2xl leading-snug text-white">{p.title}</h2>
+          {p.overview && <p className="mt-3 text-base leading-relaxed text-white/85">{p.overview}</p>}
+          {sowSections(p).map((sec) => (
+            <section key={sec.title} className="mt-7">
+              <h3 className="text-base text-white">{sec.title}</h3>
+              {sec.title === 'Signing off' ? (
+                <p className="mt-2 text-[0.95rem] leading-relaxed text-white/80">{sec.items[0]}</p>
+              ) : (
+                <ul className="mt-2.5 grid gap-2 text-[0.95rem] leading-relaxed text-white/85">
+                  {sec.items.map((t) => (
+                    <li key={t} className="flex gap-3">
+                      <span className="mt-[0.6rem] h-1.5 w-1.5 flex-none rounded-full bg-accent/80" aria-hidden="true" />
+                      {t}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          ))}
+        </article>
+      </section>
 
-      {!!p.teamNotes?.length && (
+      {(!!p.openQuestions?.length || !!p.teamNotes?.length) && (
         <section className="rounded-xl border border-dashed border-line p-4" aria-labelledby="team-h">
           <h3 id="team-h" className="text-xs font-medium uppercase tracking-wider text-muted-2">For the team · not sent</h3>
-          <ul className="mt-2 grid gap-1.5 text-sm text-white/75">
-            {p.teamNotes.map((t) => (
-              <li key={t} className="flex gap-2.5">
-                <span className="mt-[0.45rem] h-1.5 w-1.5 flex-none rounded-full bg-white/30" aria-hidden="true" />
-                {t}
-              </li>
-            ))}
-          </ul>
+          {!!p.openQuestions?.length && (
+            <>
+              <p className="mt-3 text-xs font-medium text-amber-200/90">Still open</p>
+              <ul className="mt-1.5 grid gap-1.5 text-sm text-white/80">
+                {p.openQuestions.map((t) => (
+                  <li key={t} className="flex gap-2.5">
+                    <span className="mt-[0.45rem] h-1.5 w-1.5 flex-none rounded-full bg-amber-300" aria-hidden="true" />
+                    {t}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          {!!p.teamNotes?.length && (
+            <>
+              <p className="mt-3 text-xs font-medium text-white/70">Notes for the build</p>
+              <ul className="mt-1.5 grid gap-1.5 text-sm text-white/75">
+                {p.teamNotes.map((t) => (
+                  <li key={t} className="flex gap-2.5">
+                    <span className="mt-[0.45rem] h-1.5 w-1.5 flex-none rounded-full bg-white/30" aria-hidden="true" />
+                    {t}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
         </section>
       )}
     </div>
   );
 }
 
-function Block({ title, wide = false, children }: { title: string; wide?: boolean; children: React.ReactNode }) {
-  return (
-    <section className={wide ? 'md:col-span-2' : ''}>
-      <h3 className="text-xs font-medium uppercase tracking-wider text-muted-2">{title}</h3>
-      <div className="mt-2 text-sm leading-relaxed text-white/85">{children}</div>
-    </section>
-  );
-}
-
-function List({ title, items, dot, titleTone = 'text-muted-2' }: { title: string; items?: string[]; dot: string; titleTone?: string }) {
-  if (!items?.length) return null;
-  return (
-    <section>
-      <h3 className={`text-xs font-medium uppercase tracking-wider ${titleTone}`}>{title}</h3>
-      <ul className="mt-2 grid gap-1.5 text-sm leading-snug text-white/85">
-        {items.map((t) => (
-          <li key={t} className="flex gap-2.5">
-            <span className={`mt-[0.4rem] h-1.5 w-1.5 flex-none rounded-full ${dot}`} aria-hidden="true" />
-            {t}
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-}

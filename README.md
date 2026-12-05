@@ -101,14 +101,16 @@ client page:
     edits survive a reassessment. Nothing is sent to the client automatically.
   - **Plan**: two steps.
     1. **Statement of work** (`functions/src/plan.ts`): Claude drafts it from
-       the client's original idea and their answered questions: objective
-       and decision, audience and users, the primary workflow, screens,
-       included / simulated / not included, assumptions, success criteria,
-       open questions, a sprint-fit check, and team notes that never go to
-       the client. It drafts on its own when discovery reaches "Ready for
-       scoping" (`planWhenReady`), or on request with instructions
-       (`draftPlan`). "Send for sign-off" opens the email panel with it as
-       editable text; the client replies to sign off.
+       the client's original idea and their answered questions, written for
+       the client: an overview, what the prototype will help them do, what
+       they'll be able to do, what's included (the standard Sprint
+       deliverables), what's not included, a few plain assumptions, and how
+       to sign off. Open questions and build notes sit in a separate "For
+       the team" section that is never sent. It drafts on its own when
+       discovery reaches "Ready for scoping" (`planWhenReady`), or on
+       request with instructions (`draftPlan`). "Send for sign-off" opens
+       the email panel with it as editable text; the client replies to
+       sign off.
     2. **Build plan** (`functions/src/build.ts`): "Mark signed off" has
        Claude turn the signed-off statement of work into the detailed build
        plan: approach, data model, seed data written as the demo script,

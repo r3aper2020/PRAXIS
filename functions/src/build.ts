@@ -41,10 +41,10 @@ const BuildSchema = z.object({
     .array(z.object({ step: z.string(), hours: z.number().describe('Estimated hours, e.g. 0.75.'), details: z.string() }))
     .describe('Milestones in build order, primary workflow first, so a partial build still demos.'),
   simulate: z.array(z.string()).describe('How to fake each simulated piece (notifications, integrations, payments, multi-user).'),
-  doNotBuild: z.array(z.string()).describe('What to leave out, from the plan\'s "not included" and anything else that would eat the hours.'),
+  doNotBuild: z.array(z.string()).describe('What to leave out: the statement of work\'s "not included", and anything the client did not ask for.'),
   demoScript: z.array(z.string()).describe('The walkthrough the client will see, step by step, tied to the seed data.'),
   acceptance: z.array(z.string()).describe('The overall checklist before the demo, derived from the plan\'s success criteria.'),
-  risks: z.array(z.string()).describe('Risks to the hours or the demo, and decisions to confirm with the client. Empty if none.'),
+  risks: z.array(z.string()).describe('Risks to the demo and decisions to confirm with the client. Empty if none.'),
 });
 export type Build = z.infer<typeof BuildSchema>;
 
@@ -56,7 +56,7 @@ A good brief:
 - Stays inside the signed-off statement of work: everything it includes, nothing it leaves out. Where it leaves a detail open, choose the simplest option and say so.
 - Uses the simplest stack that does the job, such as a single web app with in-browser data and no backend, unless the prototype needs more. If the engineer names a stack, use it.
 - Makes the seed data the demo script: fictional but realistic, in the client's own names and terms, arranged so every demo step works in a click or two, with a way to reset it.
-- Budgets the hours: milestones in build order adding up to about 4 to 5 hours, the primary workflow first so a partial build still demos. If it cannot fit, say what to cut under risks rather than inflating the estimate.
+- Plans the build order, primary workflow first, with hour estimates for an engineer directing AI coding agents (not hand-coding), adding up to about 4 to 5 hours. That covers a lot: build everything the statement of work promises, with a polished demo.
 - Gives testable acceptance checks for each screen and overall, drawn from the success criteria in the statement of work.
 - Is concise and concrete: a working brief, not a specification document. Never include real personal data.
 
@@ -78,7 +78,7 @@ function emulatorBuild(): Build {
   };
 }
 
-const PLAN_FIELDS = ['title', 'summary', 'decision', 'audience', 'users', 'workflow', 'screens', 'included', 'simulated', 'notIncluded', 'assumptions', 'success', 'openQuestions', 'fit', 'teamNotes'];
+const PLAN_FIELDS = ['title', 'overview', 'goals', 'features', 'notIncluded', 'assumptions', 'openQuestions', 'teamNotes'];
 
 /** The user turn: discovery so far, the signed-off statement of work, the current build plan when revising, and the engineer's instructions. */
 export function describeBuild(i: InquiryFields, discovery: Record<string, unknown> | undefined, plan: Record<string, unknown>, extra: string[], current?: Partial<Build>, guidance = ''): string {

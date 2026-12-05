@@ -148,12 +148,12 @@ test('the plan sees discovery, the current plan and the engineer\'s instructions
       { id: 'a', topic: '', question: 'Who books?', why: '', timing: 'before', answered: true, answer: 'Front desk' },
     ] },
     ['Team note: owners decide'],
-    { title: 'Clinic calendar', summary: 'x' },
+    { title: 'Clinic calendar', overview: 'x' },
     'Make it phone-first',
   );
-  for (const bit of ['Three clinics, one calendar', '- Desktop first', '- Keep reminders simulated', 'Answer: Front desk', 'Team note: owners decide', '"title": "Clinic calendar"', 'Make it phone-first', 'Revise the plan.'])
+  for (const bit of ['Three clinics, one calendar', '- Desktop first', '- Keep reminders simulated', 'Answer: Front desk', 'Team note: owners decide', '"title": "Clinic calendar"', 'Make it phone-first', 'Revise the statement of work.'])
     assert.ok(text.includes(bit), bit);
-  assert.match(describePlan({ message: 'x' }, undefined, []), /Draft the plan\.$/);
+  assert.match(describePlan({ message: 'x' }, undefined, []), /Draft the statement of work\.$/);
 });
 
 test('the build plan sees the signed-off statement of work (not its bookkeeping) and the engineer\'s instructions', async () => {
@@ -161,7 +161,7 @@ test('the build plan sees the signed-off statement of work (not its bookkeeping)
   const text = describeBuild(
     { name: 'Kat', message: 'A booking tool' },
     { questions: [] },
-    { title: 'Clinic calendar', included: ['Shared calendar'], status: 'ready', sentAt: 'x', approvedAt: 'y' },
+    { title: 'Clinic calendar', features: ['Shared calendar'], status: 'ready', sentAt: 'x', approvedAt: 'y' },
     [],
     undefined,
     'Use React and Vite',

@@ -63,7 +63,7 @@ const DraftSchema = z.object({
     .describe('Recommended assumptions: reasonable decisions the engineer could make without more client input. Each one is an assumption, never a confirmed requirement.'),
   scope: z
     .array(z.string())
-    .describe('Scope considerations: scope risks, competing priorities, sensitive data, or functionality that may need simplifying to fit one prototype sprint. Not a final scope.'),
+    .describe('Scope considerations: scope risks, competing priorities, sensitive data, or parts that are better simulated or left for later so the prototype stays focused on the core idea. Not a final scope.'),
   readiness: z.object({
     status: z.enum(READINESS).describe('needs-discovery: critical information is missing. needs-clarification: largely understood, a few questions remain. ready: enough is known to propose a prototype scope.'),
     reason: z.string().describe('One or two sentences explaining the status.'),
@@ -95,7 +95,8 @@ export const newQuestionId = () => `q_${randomBytes(6).toString('hex')}`;
 
 /** How Praxis works, shared by the Discovery Analyst and the Scope Generator (plan.ts). */
 export const BUSINESS_CONTEXT = `Business context:
-- A Prototype Sprint (one-time, from $995) is typically delivered within 3 to 5 business days after the client approves a written scope, and targets roughly 4 to 5 hours of engineering effort. It includes one round of changes, a demo walkthrough and 30 days of hosting at a shareable link. Monthly partnerships suit organizations with a stream of ideas.
+- A Prototype Sprint (one-time, from $995) is typically delivered within 3 to 5 business days after the client signs off a statement of work. It includes one round of changes, a demo walkthrough and 30 days of hosting at a shareable link. Monthly partnerships suit organizations with a stream of ideas.
+- Prototypes are built by a Praxis engineer working with AI coding agents, roughly 4 to 5 hours of engineer time. That is fast: a focused multi-screen app with realistic sample data, several roles and a polished demo fits comfortably. Do not size work as if it were hand-coded. Scope stays focused so the prototype clearly demonstrates the core idea, not because of build effort; flag scope only when the idea is really several products, or depends on something a prototype cannot fake.
 - Prototypes validate ideas, demonstrate workflows, communicate concepts and support business decisions. They are not production-ready applications.
 - Engineers are empowered to make reasonable implementation and design decisions.
 - Synthetic data, simulated integrations and simplified workflows are acceptable unless real functionality is essential to validating the concept. Prototypes never use the client's real records.
@@ -108,7 +109,7 @@ Your responsibility is to analyze incoming project inquiries and suggest targete
 
 ${BUSINESS_CONTEXT}
 
-When given an inquiry, work out what must still be understood before an engineer can confidently scope and build the prototype: what the client is trying to accomplish, the business problem, the decision the prototype should inform, who will use or evaluate it, which users, features and workflows matter most, what the client expects to experience, what is missing, ambiguous or contradictory, and whether the implied scope is realistic for one prototype sprint.
+When given an inquiry, work out what must still be understood before an engineer can confidently scope and build the prototype: what the client is trying to accomplish, the business problem, the decision the prototype should inform, who will use or evaluate it, which users, features and workflows matter most, what the client expects to experience, what is missing, ambiguous or contradictory, and whether the idea is focused enough for one prototype.
 
 Discovery categories, used only where relevant to the project:
 - Business objective: the problem, how it is handled today, the biggest frustration, why now.

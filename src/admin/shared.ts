@@ -102,21 +102,15 @@ export interface Discovery {
 export type PlanFit = 'fits' | 'tight' | 'too-big';
 export interface PrototypePlan {
   status: 'drafting' | 'ready' | 'failed';
+  // What the client reads and signs off.
   title?: string;
-  summary?: string;
-  decision?: string;
-  audience?: string;
-  users?: { role: string; focus: string }[];
-  workflow?: string[];
-  screens?: { name: string; purpose: string }[];
-  included?: string[];
-  simulated?: string[];
+  overview?: string;
+  goals?: string[];
+  features?: string[];
   notIncluded?: string[];
   assumptions?: string[];
-  success?: string[];
+  // Internal; never sent to the client.
   openQuestions?: string[];
-  fit?: { status: PlanFit; note: string };
-  /** Internal; never sent to the client. */
   teamNotes?: string[];
   model?: string;
   generatedAt?: Timestamp | null;
@@ -126,6 +120,26 @@ export interface PrototypePlan {
   /** Marked by an admin when the client signs off the statement of work. */
   approvedAt?: Timestamp | null;
   error?: string;
+}
+
+/** What every Prototype Sprint includes (matches src/data/plans.ts). */
+export const SOW_INCLUDED = [
+  'A working prototype you can click through, at a private link, for 30 days',
+  'A walkthrough of the prototype with our engineer',
+  "One round of changes after you've tried it",
+  'Ready within 3 to 5 business days of your sign-off',
+];
+
+/** The statement of work as the client reads it: one source for the page and the email. */
+export function sowSections(p: PrototypePlan): { title: string; items: string[] }[] {
+  return [
+    { title: 'What this prototype will help you do', items: p.goals ?? [] },
+    { title: "What you'll be able to do", items: p.features ?? [] },
+    { title: "What's included", items: SOW_INCLUDED },
+    { title: 'Not included', items: p.notIncluded ?? [] },
+    { title: "What we're assuming", items: p.assumptions ?? [] },
+    { title: 'Signing off', items: ["Reply to confirm you're happy to go ahead, and we'll get started. If anything should change, just tell us."] },
+  ].filter((s) => s.items.length);
 }
 
 export interface BuildBrief {
@@ -176,24 +190,10 @@ export function buildToMarkdown(b: BuildBrief, i: Pick<Inquiry, 'name' | 'compan
   return out.join('\n').trim() + '\n';
 }
 
-/** The statement of work as plain text (team notes left out), for an email or the clipboard. */
+/** The statement of work as plain text (internal notes left out), for an email or the clipboard. */
 export function planToText(p: PrototypePlan): string {
-  const out: string[] = [];
-  const section = (title: string, lines: string[]) => {
-    if (lines.length) out.push('', title, ...lines);
-  };
-  const bullets = (items?: string[]) => (items ?? []).map((t) => `- ${t}`);
-  out.push(`Statement of work: ${p.title ?? 'Prototype'}`, p.summary ?? '');
-  section('What it will help you decide', p.decision ? [p.decision] : []);
-  section('Who it is for', [...(p.audience ? [p.audience] : []), ...(p.users ?? []).map((u) => `- ${u.role}: ${u.focus}`)]);
-  section('How it works', (p.workflow ?? []).map((s, n) => `${n + 1}. ${s}`));
-  section('Screens', (p.screens ?? []).map((s) => `- ${s.name}: ${s.purpose}`));
-  section("What's included", bullets(p.included));
-  section("What we'll simulate", bullets(p.simulated));
-  section('Not included in this prototype', bullets(p.notIncluded));
-  section("Assumptions we've made", bullets(p.assumptions));
-  section("How we'll know it worked", bullets(p.success));
-  section('Questions still open', bullets(p.openQuestions));
+  const out: string[] = [`Statement of work: ${p.title ?? 'Your prototype'}`, '', p.overview ?? ''];
+  for (const s of sowSections(p)) out.push('', s.title, ...(s.title === 'Signing off' ? s.items : s.items.map((t) => `- ${t}`)));
   return out.join('\n').trim();
 }
 
