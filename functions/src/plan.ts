@@ -24,18 +24,34 @@ import { activity, firestore, inquiries } from './store.js';
 const PlanSchema = z.object({
   // What the client reads and signs off.
   title: z.string().describe('A short, plain name for the prototype, e.g. "Shared booking calendar for your three clinics".'),
-  overview: z.string().describe('Two or three sentences to the client: what we will build for them and why, in their words.'),
+  overview: z.string().describe('Three or four sentences to the client: what we will build, who it is for, and why, in their words.'),
   goals: z.array(z.string()).describe('What the prototype will help them do or show, e.g. "Show your co-owners how one calendar stops double bookings". One to three items.'),
-  features: z
+  roles: z
+    .array(z.object({ name: z.string().describe('e.g. "Reception", "Patients", "Owners".'), canDo: z.string().describe('One or two sentences: what this person can see and do.') }))
+    .describe('"Who can use it": each kind of person the prototype shows, most important first.'),
+  journey: z
     .array(z.string())
-    .describe('"What you will be able to do": the things they can actually do in the prototype, in plain words and in the order they would do them. One sentence each.'),
+    .describe('"How it works": the main journey through the prototype, step by step, as it will run in the demo. One plain sentence per step, using their names and situations.'),
+  areas: z
+    .array(
+      z.object({
+        name: z.string().describe('A plain name for a page or part, e.g. "The shared diary".'),
+        description: z.string().describe('One or two sentences: what it shows and what it is for.'),
+        canDo: z.array(z.string()).describe('The specific things they can do there, one short sentence each.'),
+      }),
+    )
+    .describe('"What\'s in it": every page or part of the prototype, in the order they meet them.'),
+  sampleData: z
+    .array(z.string())
+    .describe('"The information it will show": the realistic sample data, described in their terms (their locations, staff, products, record types and amounts), so they can picture it.'),
+  lookAndFeel: z.array(z.string()).describe('"Look and feel": the devices it is designed for, and branding (theirs if they shared it, otherwise a clean, simple look).'),
   notIncluded: z.array(z.string()).describe('What this prototype will not include, in plain words, so expectations are clear. Mention their real data here (we use realistic sample data).'),
   assumptions: z.array(z.string()).describe('A few plain-language things we are assuming, which signing off confirms. Only ones that matter to the client. Empty if none.'),
   // Internal: never sent to the client.
   openQuestions: z.array(z.string()).describe('Internal: anything still unresolved that could change the scope, to settle before or while getting sign-off. Empty when none.'),
   teamNotes: z
     .array(z.string())
-    .describe('Internal notes for the engineer: who will see the demo and what must convince them, what to simulate and how, the key screens, and anything to watch.'),
+    .describe('Internal notes for the engineer: who will see the demo and what must convince them, how to fake anything that is not real, and anything to watch.'),
 });
 export type Plan = z.infer<typeof PlanSchema>;
 
@@ -43,12 +59,12 @@ const SYSTEM = `You are the Scope Generator at Praxis RPT, a rapid prototyping c
 
 ${BUSINESS_CONTEXT}
 
-Write the client-facing parts (title, overview, goals, features, not included, assumptions) for the client:
-- Plain, warm, confident language a nontechnical business owner understands at a glance, in their own words and terms. Short sentences.
-- No jargon or internal talk: never mention sprints, hours, effort, scope fit, workflows, screens, synthetic or simulated data, seed data, stacks, MVPs, or your own reasoning. Say "realistic sample data" instead of synthetic data, and "a pretend reminder you can see on screen" instead of a simulated notification.
+Write the client-facing parts (everything except open questions and team notes) for the client:
+- Detailed enough that they know exactly what they are getting: every page or part of the prototype, what it shows, what each person can do there, and how the main journey runs from start to finish. Be specific to their business, using their names, places, people and terms, so they can picture it.
+- Plain, warm, confident language a nontechnical business owner understands. Short sentences. "Page" and "screen" are fine.
+- No technical or internal talk: never mention sprints, hours, effort, scope fit, workflows, synthetic or simulated data, seed data, databases, stacks, MVPs, or your own reasoning. Say "realistic sample data" instead of synthetic data, and "a pretend reminder you can see on screen" instead of a simulated notification.
 - Describe what they will see and be able to do, not how it is built.
 - Build on what the client has asked for and confirmed. Include an optional idea only if they said they want it. Never invent requirements.
-- Keep it short: a statement of work they can read in two minutes.
 
 Everything internal goes in open questions and team notes, which only the engineer sees.
 
@@ -59,7 +75,11 @@ function emulatorPlan(name: string): Plan {
     title: 'Sample prototype (emulator)',
     overview: `A sample statement of work for ${name}, made on the local emulators without calling Claude.`,
     goals: ['Show the owners how one calendar stops double bookings'],
-    features: ['See all three clinics side by side', 'Book a caller with a specific physio', 'Get a clear warning before a double booking'],
+    roles: [{ name: 'Reception', canDo: 'Sees every clinic and books callers.' }],
+    journey: ['A patient phones North', 'Reception books them with Jo', 'A second booking for Jo at the same time is blocked'],
+    areas: [{ name: 'The shared diary', description: 'All three clinics side by side.', canDo: ['Book a caller', 'Move an appointment'] }],
+    sampleData: ['Three clinics with a week of realistic appointments'],
+    lookAndFeel: ['Designed for the front desk computer'],
     notIncluded: ['Your real patient records (we use realistic sample data)', 'Payments'],
     assumptions: ['It is used on a desktop computer at the front desk'],
     openQuestions: [],
@@ -81,7 +101,7 @@ export function describePlan(i: InquiryFields, discovery: Record<string, unknown
   return lines.join('\n');
 }
 
-const PLAN_KEYS = ['title', 'overview', 'goals', 'features', 'notIncluded', 'assumptions', 'openQuestions', 'teamNotes'] as const;
+const PLAN_KEYS = ['title', 'overview', 'goals', 'roles', 'journey', 'areas', 'sampleData', 'lookAndFeel', 'notIncluded', 'assumptions', 'openQuestions', 'teamNotes'] as const;
 
 /** Drafts (or revises) the plan and stores it on inquiry.plan. Never throws: failures are stored. */
 export async function generatePlan(inquiryId: string, by: string, guidance = ''): Promise<void> {

@@ -102,10 +102,11 @@ client page:
   - **Plan**: two steps.
     1. **Statement of work** (`functions/src/plan.ts`): Claude drafts it from
        the client's original idea and their answered questions, written for
-       the client: an overview, what the prototype will help them do, what
-       they'll be able to do, what's included (the standard Sprint
-       deliverables), what's not included, a few plain assumptions, and how
-       to sign off. Open questions and build notes sit in a separate "For
+       the client: an overview, what the prototype will help them do, who
+       can use it, how it works step by step, what's in it (each page and
+       what they can do there), the information it will show, look and feel,
+       what's included (the standard Sprint deliverables), what's not
+       included, a few plain assumptions, and how to sign off. Open questions and build notes sit in a separate "For
        the team" section that is never sent. It drafts on its own when
        discovery reaches "Ready for scoping" (`planWhenReady`), or on
        request with instructions (`draftPlan`). "Send for sign-off" opens

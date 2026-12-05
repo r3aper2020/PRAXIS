@@ -161,7 +161,7 @@ test('the build plan sees the signed-off statement of work (not its bookkeeping)
   const text = describeBuild(
     { name: 'Kat', message: 'A booking tool' },
     { questions: [] },
-    { title: 'Clinic calendar', features: ['Shared calendar'], status: 'ready', sentAt: 'x', approvedAt: 'y' },
+    { title: 'Clinic calendar', journey: ['Book a caller'], status: 'ready', sentAt: 'x', approvedAt: 'y' },
     [],
     undefined,
     'Use React and Vite',

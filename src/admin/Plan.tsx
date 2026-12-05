@@ -4,7 +4,7 @@ import { httpsCallable } from 'firebase/functions';
 import { firebase } from '../lib/firebase';
 import Build from './Build';
 import type { EmailPreset } from './parts';
-import { dayLabel, errorMessage, fmt, planToText, READINESS_LABEL, sowSections, type Inquiry } from './shared';
+import { dayLabel, errorMessage, fmt, planToText, READINESS_LABEL, sowSections, type Inquiry, type SowSection } from './shared';
 
 /**
  * The Plan tab: the statement of work Claude drafts from discovery
@@ -233,20 +233,9 @@ function ClientPlan({ inquiry: i, onEmail, onTab, onApproved }: Props & { onAppr
           <h2 className="mt-1.5 text-2xl leading-snug text-white">{p.title}</h2>
           {p.overview && <p className="mt-3 text-base leading-relaxed text-white/85">{p.overview}</p>}
           {sowSections(p).map((sec) => (
-            <section key={sec.title} className="mt-7">
+            <section key={sec.title} className="mt-8">
               <h3 className="text-base text-white">{sec.title}</h3>
-              {sec.title === 'Signing off' ? (
-                <p className="mt-2 text-[0.95rem] leading-relaxed text-white/80">{sec.items[0]}</p>
-              ) : (
-                <ul className="mt-2.5 grid gap-2 text-[0.95rem] leading-relaxed text-white/85">
-                  {sec.items.map((t) => (
-                    <li key={t} className="flex gap-3">
-                      <span className="mt-[0.6rem] h-1.5 w-1.5 flex-none rounded-full bg-accent/80" aria-hidden="true" />
-                      {t}
-                    </li>
-                  ))}
-                </ul>
-              )}
+              <SowBody sec={sec} />
             </section>
           ))}
         </article>
@@ -287,3 +276,66 @@ function ClientPlan({ inquiry: i, onEmail, onTab, onApproved }: Props & { onAppr
   );
 }
 
+
+const dot = <span className="mt-[0.6rem] h-1.5 w-1.5 flex-none rounded-full bg-accent/80" aria-hidden="true" />;
+
+/** One section of the statement of work, laid out for reading. */
+function SowBody({ sec }: { sec: SowSection }) {
+  if (sec.kind === 'text') return <p className="mt-2 text-[0.95rem] leading-relaxed text-white/80">{sec.items[0]}</p>;
+  if (sec.kind === 'steps')
+    return (
+      <ol className="mt-3 grid gap-2.5 text-[0.95rem] leading-relaxed text-white/85">
+        {sec.items.map((t, n) => (
+          <li key={n} className="flex gap-3">
+            <span className="num mt-0.5 grid h-6 w-6 flex-none place-items-center rounded-full bg-accent/15 text-xs text-accent">{n + 1}</span>
+            {t}
+          </li>
+        ))}
+      </ol>
+    );
+  if (sec.kind === 'people')
+    return (
+      <ul className="mt-3 grid gap-2.5 text-[0.95rem] leading-relaxed">
+        {sec.items.map((r) => (
+          <li key={r.name} className="flex gap-3">
+            {dot}
+            <span>
+              <span className="text-white">{r.name}</span>
+              <span className="text-white/80">: {r.text}</span>
+            </span>
+          </li>
+        ))}
+      </ul>
+    );
+  if (sec.kind === 'parts')
+    return (
+      <div className="mt-3 grid gap-3">
+        {sec.items.map((a) => (
+          <div key={a.name} className="rounded-lg border border-line px-4 py-3">
+            <p className="text-white">{a.name}</p>
+            <p className="mt-0.5 text-[0.95rem] leading-relaxed text-white/80">{a.text}</p>
+            {a.bullets.length > 0 && (
+              <ul className="mt-2 grid gap-1.5 text-[0.9rem] leading-relaxed text-white/80">
+                {a.bullets.map((b) => (
+                  <li key={b} className="flex gap-2.5">
+                    <span className="mt-[0.55rem] h-1 w-1 flex-none rounded-full bg-white/50" aria-hidden="true" />
+                    {b}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        ))}
+      </div>
+    );
+  return (
+    <ul className="mt-2.5 grid gap-2 text-[0.95rem] leading-relaxed text-white/85">
+      {sec.items.map((t) => (
+        <li key={t} className="flex gap-3">
+          {dot}
+          {t}
+        </li>
+      ))}
+    </ul>
+  );
+}

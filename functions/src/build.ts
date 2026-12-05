@@ -78,7 +78,7 @@ function emulatorBuild(): Build {
   };
 }
 
-const PLAN_FIELDS = ['title', 'overview', 'goals', 'features', 'notIncluded', 'assumptions', 'openQuestions', 'teamNotes'];
+const PLAN_FIELDS = ['title', 'overview', 'goals', 'roles', 'journey', 'areas', 'sampleData', 'lookAndFeel', 'notIncluded', 'assumptions', 'openQuestions', 'teamNotes'];
 
 /** The user turn: discovery so far, the signed-off statement of work, the current build plan when revising, and the engineer's instructions. */
 export function describeBuild(i: InquiryFields, discovery: Record<string, unknown> | undefined, plan: Record<string, unknown>, extra: string[], current?: Partial<Build>, guidance = ''): string {

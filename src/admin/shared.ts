@@ -106,6 +106,12 @@ export interface PrototypePlan {
   title?: string;
   overview?: string;
   goals?: string[];
+  roles?: { name: string; canDo: string }[];
+  journey?: string[];
+  areas?: { name: string; description: string; canDo: string[] }[];
+  sampleData?: string[];
+  lookAndFeel?: string[];
+  /** Earlier drafts only. */
   features?: string[];
   notIncluded?: string[];
   assumptions?: string[];
@@ -130,16 +136,28 @@ export const SOW_INCLUDED = [
   'Ready within 3 to 5 business days of your sign-off',
 ];
 
+/** One section of the statement of work as the client reads it. */
+export type SowSection =
+  | { title: string; kind: 'list' | 'steps' | 'text'; items: string[] }
+  | { title: string; kind: 'people'; items: { name: string; text: string }[] }
+  | { title: string; kind: 'parts'; items: { name: string; text: string; bullets: string[] }[] };
+
 /** The statement of work as the client reads it: one source for the page and the email. */
-export function sowSections(p: PrototypePlan): { title: string; items: string[] }[] {
-  return [
-    { title: 'What this prototype will help you do', items: p.goals ?? [] },
-    { title: "What you'll be able to do", items: p.features ?? [] },
-    { title: "What's included", items: SOW_INCLUDED },
-    { title: 'Not included', items: p.notIncluded ?? [] },
-    { title: "What we're assuming", items: p.assumptions ?? [] },
-    { title: 'Signing off', items: ["Reply to confirm you're happy to go ahead, and we'll get started. If anything should change, just tell us."] },
-  ].filter((s) => s.items.length);
+export function sowSections(p: PrototypePlan): SowSection[] {
+  const sections: SowSection[] = [
+    { title: 'What this prototype will help you do', kind: 'list', items: p.goals ?? [] },
+    { title: 'Who can use it', kind: 'people', items: (p.roles ?? []).map((r) => ({ name: r.name, text: r.canDo })) },
+    { title: 'How it works', kind: 'steps', items: p.journey ?? [] },
+    { title: "What's in it", kind: 'parts', items: (p.areas ?? []).map((a) => ({ name: a.name, text: a.description, bullets: a.canDo ?? [] })) },
+    { title: "What you'll be able to do", kind: 'list', items: p.features ?? [] },
+    { title: 'The information it will show', kind: 'list', items: p.sampleData ?? [] },
+    { title: 'Look and feel', kind: 'list', items: p.lookAndFeel ?? [] },
+    { title: "What's included", kind: 'list', items: SOW_INCLUDED },
+    { title: 'Not included', kind: 'list', items: p.notIncluded ?? [] },
+    { title: "What we're assuming", kind: 'list', items: p.assumptions ?? [] },
+    { title: 'Signing off', kind: 'text', items: ["Reply to confirm you're happy to go ahead, and we'll get started. If anything should change, just tell us."] },
+  ];
+  return sections.filter((sec) => sec.items.length);
 }
 
 export interface BuildBrief {
@@ -193,7 +211,15 @@ export function buildToMarkdown(b: BuildBrief, i: Pick<Inquiry, 'name' | 'compan
 /** The statement of work as plain text (internal notes left out), for an email or the clipboard. */
 export function planToText(p: PrototypePlan): string {
   const out: string[] = [`Statement of work: ${p.title ?? 'Your prototype'}`, '', p.overview ?? ''];
-  for (const s of sowSections(p)) out.push('', s.title, ...(s.title === 'Signing off' ? s.items : s.items.map((t) => `- ${t}`)));
+  for (const sec of sowSections(p)) {
+    out.push('', sec.title.toUpperCase());
+    if (sec.kind === 'text') out.push(...sec.items);
+    else if (sec.kind === 'steps') out.push(...sec.items.map((t, n) => `${n + 1}. ${t}`));
+    else if (sec.kind === 'people') out.push(...sec.items.map((r) => `- ${r.name}: ${r.text}`));
+    else if (sec.kind === 'parts')
+      for (const a of sec.items) out.push('', a.name, a.text, ...a.bullets.map((b) => `- ${b}`));
+    else out.push(...sec.items.map((t) => `- ${t}`));
+  }
   return out.join('\n').trim();
 }
 
